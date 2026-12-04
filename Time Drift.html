@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Time Drift</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Exo+2:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a premium sci-fi racing game cockpit — confident, cinematic, terse.
+   IDEA: a time-machine's navigation console orbiting 9 worlds, one every 5 years (2006–2046).
+   PICTURE: procedural spinning planets, a spiral galaxy of energy paths, a top-down neon maze.
+   COLOUR and TYPE: deep space #050711 / navy #0B1025, electric blue, neon purple, magenta, gold for rewards; Orbitron + Exo 2.
+   LAYOUT: full-screen layered screens (home, galaxy, garage, maze, quiz) over one living starfield. */
+:root{--bg:#050711;--navy:#0B1025;--blue:#00C8FF;--purple:#8A35FF;--mag:#FF36C7;--ink:#F4F7FF;--gold:#FFC94A;--dim:#8d97c7;--good:#3dffb0;--bad:#ff4d6d;color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Exo 2",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+h1,h2,h3,.orb{font-family:Orbitron,"Exo 2",sans-serif;letter-spacing:.04em;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.screen{position:fixed;inset:0;display:none;z-index:2}.screen.on{display:block}
+.glass{background:linear-gradient(160deg,rgba(20,28,66,.72),rgba(8,11,30,.78));border:1px solid rgba(0,200,255,.28);box-shadow:0 0 0 1px rgba(138,53,255,.12) inset,0 20px 60px rgba(0,0,0,.5),0 0 40px rgba(0,200,255,.08);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:18px}
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:12px 26px;border:0;font-family:Orbitron,sans-serif;font-weight:700;font-size:14px;letter-spacing:.12em;color:var(--ink);background:linear-gradient(90deg,rgba(0,200,255,.16),rgba(138,53,255,.22));clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);transition:transform .15s,filter .2s,background .2s}
+.btn::before{content:"";position:absolute;inset:0;padding:1.5px;background:linear-gradient(90deg,var(--blue),var(--purple),var(--mag));clip-path:inherit;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.btn:hover{filter:brightness(1.3) drop-shadow(0 0 12px rgba(0,200,255,.6));transform:translateY(-1px)}
+.btn:active{transform:translateY(1px) scale(.98)}
+.btn.primary{background:linear-gradient(90deg,#00a6d6,#7a2fff 60%,#e0279f);text-shadow:0 1px 0 rgba(0,0,0,.4)}
+.btn.gold{background:linear-gradient(90deg,#b8860b,#ffc94a,#b8860b);color:#1a1200}
+.btn.small{min-height:40px;padding:8px 16px;font-size:12px}
+.btn.ghost{background:rgba(255,255,255,.04)}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.iconbtn{width:44px;height:44px;border-radius:12px;border:1px solid rgba(0,200,255,.3);background:rgba(11,16,37,.6);display:inline-grid;place-items:center;font-size:18px}
+.iconbtn:hover{border-color:var(--blue);box-shadow:0 0 14px rgba(0,200,255,.4)}
+.muted{color:var(--dim)}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
+#flash{position:fixed;inset:0;z-index:90;pointer-events:none;background:#fff;opacity:0;transition:opacity .5s}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* planets */
+.sphere{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:#111}
+.sphere .tex{position:absolute;top:0;left:0;width:200%;height:100%;background-repeat:repeat-x;background-size:50% 100%;animation:spin var(--spin,40s) linear infinite}
+.sphere::after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 30% 28%,rgba(255,255,255,.28),transparent 38%),radial-gradient(circle at 68% 70%,transparent 35%,rgba(0,0,8,.92) 74%);box-shadow:inset 0 0 12px rgba(255,255,255,.15)}
+@keyframes spin{to{transform:translateX(-50%)}}
+.atmo{position:absolute;inset:-8%;border-radius:50%;background:radial-gradient(circle,transparent 58%,var(--glow) 64%,transparent 74%);opacity:.55;filter:blur(2px)}
+.ring{position:absolute;left:50%;top:50%;width:190%;height:190%;border-radius:50%;border:3px solid var(--ringc,rgba(255,220,160,.55));box-shadow:0 0 18px var(--ringc,rgba(255,220,160,.4)),inset 0 0 18px var(--ringc,rgba(255,220,160,.3));transform:translate(-50%,-50%) rotate(-16deg) scaleY(.26);pointer-events:none}
+.ring.front{clip-path:inset(50% 0 0 0)}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div id="flash"></div>
+<!-- ============ HOME ============ -->
+<style>
+#home{overflow:hidden}
+.rise{position:absolute;left:50%;top:calc(100% - 34vh);width:150vmax;height:150vmax;transform:translateX(-50%);--glow:#8A35FF}
+.rise .sphere .tex{--spin:160s}
+.rise .atmo{inset:-3%;opacity:.9;background:radial-gradient(circle,transparent 63.5%,rgba(0,200,255,.9) 66.2%,rgba(138,53,255,.55) 67.6%,transparent 71%)}
+.rise .sphere::after{background:radial-gradient(ellipse at 50% 0%,rgba(150,220,255,.25),transparent 30%),radial-gradient(circle at 50% 30%,transparent 30%,rgba(0,0,8,.85) 65%)}
+.floater{position:absolute;animation:bob 9s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-16px)}}
+.home-ui{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:max(6vh,24px) 20px 0;text-align:center;pointer-events:none}
+.home-ui>*{pointer-events:auto}
+.title{font-family:Orbitron,sans-serif;font-weight:900;font-size:clamp(48px,11vw,132px);line-height:1;letter-spacing:.06em;background:linear-gradient(180deg,#fff 10%,#9fe9ff 45%,#8A35FF 80%,#FF36C7);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 26px rgba(0,200,255,.55)) drop-shadow(0 0 60px rgba(138,53,255,.45));position:relative}
+.title::after{content:"DRIVE THROUGH TIME";position:absolute;left:50%;bottom:-.55em;transform:translateX(-50%);font-size:.16em;letter-spacing:.9em;white-space:nowrap;color:var(--mag);-webkit-text-fill-color:var(--mag);filter:drop-shadow(0 0 8px var(--mag))}
+.subtitle{margin-top:42px;font-family:Orbitron,sans-serif;font-weight:700;font-size:clamp(13px,2.1vw,20px);letter-spacing:.2em;color:var(--blue);text-shadow:0 0 14px rgba(0,200,255,.7)}
+.lede{max-width:560px;margin:14px auto 0;color:#c9d2f5;font-size:clamp(15px,1.8vw,17px)}
+.menu{display:grid;grid-template-columns:repeat(2,minmax(0,250px));gap:14px;margin-top:28px}
+.menu .btn{width:100%}
+.menu .btn.primary{grid-column:1/-1}
+.home-top{position:absolute;top:16px;right:16px;left:16px;display:flex;justify-content:space-between;align-items:center;gap:10px;z-index:3}
+.pilotchip{display:flex;align-items:center;gap:10px;padding:6px 14px 6px 6px;border-radius:30px;font-size:14px}
+.pilotchip .av{width:32px;height:32px;border-radius:50%;background:conic-gradient(var(--blue),var(--purple),var(--mag),var(--blue));display:grid;place-items:center;font-family:Orbitron,sans-serif;font-weight:900;font-size:13px;color:#050711}
+.hud-deco{position:absolute;font:600 11px/1.6 Orbitron,"Exo 2",sans-serif;letter-spacing:.14em;color:rgba(0,200,255,.6);pointer-events:none}
+.hud-deco b{color:var(--ink)}
+#launchShip{position:absolute;left:-120px;bottom:24vh;width:110px;z-index:4;pointer-events:none;opacity:0;filter:drop-shadow(0 0 12px var(--blue))}
+#launchShip.go{animation:launch 1.5s cubic-bezier(.5,0,.75,0) forwards}
+@keyframes launch{0%{opacity:1;transform:translate(0,0) rotate(-8deg) scale(1.2)}60%{opacity:1;transform:translate(calc(50vw + 40px),-8vh) rotate(-2deg) scale(.7)}100%{opacity:0;transform:translate(calc(50vw + 60px),6vh) rotate(20deg) scale(.05)}}
+@media(max-width:600px){.menu{grid-template-columns:minmax(0,1fr);width:100%;max-width:330px}.hud-deco{display:none}.rise{top:calc(100% - 22vh)}}
+@media(max-height:560px){.lede{display:none}.menu{margin-top:16px}.subtitle{margin-top:30px}}
+</style>
+<section id="home" class="screen on">
+  <div class="floater" style="left:7%;top:22%;width:64px;height:64px;animation-delay:-2s"><div class="sphere" data-tex="1"><div class="tex"></div></div></div>
+  <div class="floater" style="right:9%;top:30%;width:92px;height:92px;animation-delay:-5s"><div class="ring" style="--ringc:rgba(0,200,255,.5)"></div><div class="sphere" data-tex="5"><div class="tex"></div></div><div class="ring front" style="--ringc:rgba(0,200,255,.5)"></div></div>
+  <div class="floater" style="left:16%;top:58%;width:38px;height:38px;animation-delay:-7s"><div class="sphere" data-tex="3"><div class="tex"></div></div></div>
+  <div class="floater" style="right:20%;top:12%;width:30px;height:30px"><div class="sphere" data-tex="7"><div class="tex"></div></div></div>
+  <div class="rise"><div class="atmo"></div><div class="sphere" data-tex="8" data-hi="1"><div class="tex"></div></div></div>
+  <div class="hud-deco" style="left:22px;bottom:22px">TEMPORAL ENGINE <b>ONLINE</b><br>FLUX CORE <b id="fluxv">98.6%</b><br>DESTINATION <b>2006 → 2046</b></div>
+  <div class="hud-deco" style="right:22px;bottom:22px;text-align:right">WORLDS CHARTED <b id="hd-worlds">0 / 9</b><br>JUMP INTERVAL <b>5 YEARS</b><br>SECTOR <b>CHRONO-41</b></div>
+  <div class="home-top">
+    <div class="pilotchip glass" id="homePilot"><span class="av">?</span><span>New pilot</span></div>
+    <div style="display:flex;gap:8px"><button class="iconbtn" data-act="visitor" title="Visitor mode" aria-label="Visitor mode">◉</button><button class="iconbtn" data-act="settings" title="Settings" aria-label="Settings">⚙</button><button class="iconbtn sndbtn" data-act="mute" title="Mute / unmute" aria-label="Mute">♪</button></div>
+  </div>
+  <div class="home-ui">
+    <h1 class="title">TIME DRIFT</h1>
+    <div class="subtitle">41 YEARS. 9 WORLDS. ONE JOURNEY THROUGH TIME.</div>
+    <p class="lede">Travel through four decades of automotive evolution. Drive legendary machines, survive mysterious mazes, and discover the future of speed.</p>
+    <div class="menu">
+      <button class="btn primary" data-act="start">▶ START YOUR JOURNEY</button>
+      <button class="btn" data-act="continue">CONTINUE JOURNEY</button>
+      <button class="btn" data-act="howto">HOW TO PLAY</button>
+      <button class="btn" data-act="leaderboard">LEADERBOARD</button>
+      <button class="btn" data-act="modes">GAME MODES</button>
+    </div>
+  </div>
+  <svg id="launchShip" viewBox="0 0 120 50"><defs><linearGradient id="lsg" x1="0" x2="1"><stop offset="0" stop-color="#8A35FF"/><stop offset="1" stop-color="#00C8FF"/></linearGradient></defs><path d="M0 25 L-30 18 L-30 32 Z" fill="#FF36C7" opacity=".8" transform="translate(22 0)"/><path d="M20 25 L60 8 L118 25 L60 42 Z" fill="url(#lsg)"/><path d="M58 14 L84 25 L58 36 L66 25Z" fill="#050711" opacity=".6"/><circle cx="92" cy="25" r="5" fill="#F4F7FF"/></svg>
+</section>
+
+<!-- ============ GALAXY ============ -->
+<style>
+#galaxy{overflow:hidden}
+.topbar{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:12px;padding:12px 16px;z-index:5;flex-wrap:wrap}
+.brand{font-family:Orbitron,sans-serif;font-weight:900;font-size:18px;letter-spacing:.12em;background:linear-gradient(90deg,var(--blue),var(--mag));-webkit-background-clip:text;background-clip:text;color:transparent;cursor:pointer}
+.topbar .grow{flex:1}
+.stat{font-family:Orbitron,sans-serif;font-size:12px;letter-spacing:.1em;padding:8px 14px;border-radius:12px}
+.stat b{font-size:15px;color:var(--gold);margin-left:6px}
+#map{position:absolute;left:0;right:0;top:64px;bottom:0}
+#paths{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#paths .seg{fill:none;stroke-width:2;stroke:rgba(140,150,210,.18);stroke-dasharray:3 7}
+#paths .seg.open{stroke:url(#pathg);stroke-width:3;stroke-dasharray:14 10;animation:flow 1.4s linear infinite;filter:drop-shadow(0 0 6px rgba(0,200,255,.8))}
+#paths .seg.done{stroke:var(--gold);stroke-width:2.5;stroke-dasharray:none;opacity:.75;filter:drop-shadow(0 0 5px rgba(255,201,74,.8))}
+@keyframes flow{to{stroke-dashoffset:-48}}
+.pl{position:absolute;transform:translate(-50%,-50%);cursor:pointer;border:0;background:none;padding:0;transition:filter .3s}
+.pl .orbit{position:absolute;inset:-22%;border-radius:50%;border:1px dashed rgba(0,200,255,.35);animation:rot 18s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+.pl .yr{position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);font-family:Orbitron,sans-serif;font-weight:700;font-size:14px;letter-spacing:.1em;white-space:nowrap;text-shadow:0 0 10px rgba(0,0,0,.9)}
+.pl .nm{display:block;font:500 11px "Exo 2";letter-spacing:.08em;color:var(--dim);text-align:center}
+.pl.unlocked{filter:drop-shadow(0 0 16px var(--glow))}
+.pl.unlocked .sphere{animation:pulse 2.6s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 34px var(--glow)}}
+.pl.locked .sphere{filter:grayscale(.85) brightness(.32) blur(.6px)}
+.pl.locked .orbit,.pl.done .orbit{display:none}
+.pl.locked .yr{color:#5c6390}
+.pl .lock{position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(14px,2.4vw,22px);opacity:.85;filter:drop-shadow(0 0 6px #000)}
+.pl.locked::before{content:"";position:absolute;inset:-14%;border-radius:50%;background:radial-gradient(circle,transparent 45%,rgba(5,7,17,.85) 70%);z-index:2;pointer-events:none}
+.pl.done::after{content:"";position:absolute;inset:-16%;border-radius:50%;border:2px solid var(--gold);box-shadow:0 0 20px var(--gold),inset 0 0 20px rgba(255,201,74,.5);animation:pulse2 3s ease-in-out infinite}
+@keyframes pulse2{50%{box-shadow:0 0 34px var(--gold),inset 0 0 26px rgba(255,201,74,.7)}}
+.pl.sel .yr{color:var(--blue)}
+.pl.shake{animation:shk .4s}
+@keyframes shk{25%{margin-left:-6px}75%{margin-left:6px}}
+#gship{position:absolute;width:46px;height:22px;z-index:4;pointer-events:none;filter:drop-shadow(0 0 8px var(--blue));transition:none}
+#panel{position:absolute;right:16px;top:78px;width:min(380px,calc(100% - 32px));max-height:calc(100% - 94px);overflow:auto;padding:22px;z-index:6;transform:translateX(120%);transition:transform .45s cubic-bezier(.2,.9,.2,1)}
+#panel.open{transform:none}
+#panel .py{font-family:Orbitron,sans-serif;font-weight:900;font-size:52px;line-height:1;background:linear-gradient(180deg,#fff,var(--pc,#00C8FF));-webkit-background-clip:text;background-clip:text;color:transparent}
+#panel .pn{font-family:Orbitron,sans-serif;font-size:15px;color:var(--pc);letter-spacing:.12em;margin-top:4px}
+#panel p{margin:12px 0;color:#c9d2f5;font-size:15px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;font-size:14px;margin:14px 0}
+.kv dt{color:var(--dim)}.kv dd{margin:0;text-align:right;font-weight:600}
+.intel{border-left:2px solid var(--mag);padding:6px 10px;background:rgba(255,54,199,.07);font-size:14px;border-radius:0 8px 8px 0}
+.pbtns{display:grid;gap:10px;margin-top:16px}
+.close{position:absolute;right:12px;top:12px}
+.legend{position:absolute;left:16px;bottom:14px;display:flex;gap:16px;font-size:12px;color:var(--dim);z-index:4;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+@media(max-width:700px){#panel{top:auto;bottom:0;right:0;left:0;width:100%;max-height:70%;border-radius:18px 18px 0 0;transform:translateY(110%)}.topbar .stat.hide-s{display:none}.legend{display:none}}
+</style>
+<section id="galaxy" class="screen">
+  <div class="topbar">
+    <span class="brand" data-act="home" title="Back to home">TIME DRIFT</span>
+    <span class="stat glass hide-s" id="gPilot">PILOT <b>—</b></span>
+    <span class="stat glass">SCORE <b id="gScore">0</b></span>
+    <span class="stat glass hide-s">WORLDS <b id="gWorlds">0/9</b></span>
+    <span class="grow"></span>
+    <button class="btn small ghost" data-act="modes">MODES</button>
+    <button class="btn small ghost" data-act="leaderboard">RANKS</button>
+    <button class="iconbtn" data-act="visitor" title="Visitor mode" aria-label="Visitor mode">◉</button>
+    <button class="iconbtn" data-act="howto" title="How to play" aria-label="How to play">?</button>
+    <button class="iconbtn" data-act="settings" title="Settings" aria-label="Settings">⚙</button>
+    <button class="iconbtn sndbtn" data-act="mute" title="Mute / unmute" aria-label="Mute">♪</button>
+  </div>
+  <div id="map"><svg id="paths"></svg><div id="planets"></div>
+    <svg id="gship" viewBox="0 0 46 22"><path d="M0 11 L14 4 L46 11 L14 18Z" fill="#00C8FF"/><path d="M14 4 L22 11 L14 18Z" fill="#8A35FF"/><circle cx="34" cy="11" r="2.5" fill="#fff"/><path d="M0 11 L-10 7 L-10 15Z" fill="#FF36C7"/></svg>
+  </div>
+  <aside id="panel" class="glass" aria-live="polite"></aside>
+  <div class="legend"><span><i style="background:#555a80"></i>Locked</span><span><i style="background:var(--blue);box-shadow:0 0 8px var(--blue)"></i>Unlocked</span><span><i style="background:var(--gold);box-shadow:0 0 8px var(--gold)"></i>Completed</span></div>
+</section>
+
+<!-- ============ GARAGE (car select) ============ -->
+<style>
+#garage{overflow:auto;padding:22px 16px 40px}
+.ghead{text-align:center;margin:10px auto 22px;max-width:900px}
+.ghead h2{font-size:clamp(22px,4vw,38px);background:linear-gradient(90deg,var(--blue),var(--purple),var(--mag));-webkit-background-clip:text;background-clip:text;color:transparent}
+.cars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px;max-width:1150px;margin:0 auto}
+.carcard{padding:16px;display:flex;flex-direction:column;gap:10px;transition:transform .25s,box-shadow .25s;cursor:pointer;text-align:left;color:inherit;font:inherit}
+.carcard:hover,.carcard.sel{transform:translateY(-4px);box-shadow:0 0 0 2px var(--blue),0 0 40px rgba(0,200,255,.35)}
+.carcard canvas{width:100%;height:170px;display:block;border-radius:12px;background:radial-gradient(ellipse at 50% 80%,rgba(0,200,255,.25),transparent 60%),linear-gradient(180deg,#0b1025,#050711)}
+.carcard h3{font-size:17px;line-height:1.25}
+.carcard .mk{font-size:13px;color:var(--dim)}
+.bars{display:grid;gap:6px;font-size:12px}
+.bar{display:grid;grid-template-columns:96px minmax(0,1fr) 64px;align-items:center;gap:8px}
+.bar .t{height:6px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden}
+.bar .t i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--mag));border-radius:4px}
+.bar span:last-child{text-align:right;font-weight:600;white-space:nowrap}
+.abil{border:1px solid rgba(255,201,74,.35);background:rgba(255,201,74,.06);border-radius:10px;padding:8px 10px;font-size:13px}
+.abil b{color:var(--gold);font-family:Orbitron,sans-serif;font-size:12px;letter-spacing:.1em}
+.gfoot{display:flex;justify-content:center;gap:12px;margin-top:24px;flex-wrap:wrap}
+.tag{display:inline-block;font:700 10px Orbitron,"Exo 2",sans-serif;letter-spacing:.12em;padding:3px 8px;border-radius:6px;background:rgba(138,53,255,.25);color:#d9c2ff}
+</style>
+<section id="garage" class="screen">
+  <div class="ghead"><div class="tag" id="gTag">TEMPORAL GARAGE</div><h2 id="gTitle">CHOOSE YOUR MACHINE</h2><p class="muted" id="gSub"></p></div>
+  <div class="cars" id="cars"></div>
+  <div class="gfoot"><button class="btn ghost" id="gBack">← BACK</button><button class="btn primary" id="gGo" disabled>LOCK IN MACHINE</button></div>
+</section>
+<!-- ============ GAME ============ -->
+<style>
+#game{background:#050711;touch-action:none}
+#gc{position:absolute;inset:0;width:100%;height:100%;display:block}
+#game.glitch #gc{animation:gl .18s steps(2) infinite}
+@keyframes gl{0%{filter:hue-rotate(0) saturate(1.4);transform:translate(0)}50%{filter:hue-rotate(90deg) saturate(2);transform:translate(-3px,1px)}100%{filter:hue-rotate(-60deg);transform:translate(2px,-1px)}}
+.hud{position:absolute;pointer-events:none;z-index:3}
+#hudL{left:12px;top:12px;display:grid;gap:8px;width:min(250px,46vw)}
+.hcard{padding:10px 14px;border-radius:14px}
+.hyear{font-family:Orbitron,sans-serif;font-weight:900;font-size:26px;line-height:1;color:var(--blue);text-shadow:0 0 12px rgba(0,200,255,.7)}
+.hsub{font-size:12px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hrow{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.hrow b{font-family:Orbitron,sans-serif;font-size:14px}
+.ebar{height:8px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:6px}
+.ebar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--purple),var(--blue));transition:width .15s}
+#hudT{left:50%;top:10px;transform:translateX(-50%);text-align:center}
+#timer{font-family:Orbitron,sans-serif;font-weight:900;font-size:clamp(28px,5vw,42px);line-height:1;padding:8px 20px;border-radius:14px;letter-spacing:.04em}
+#timer.warn{color:var(--bad);text-shadow:0 0 16px var(--bad);animation:blink .5s steps(2) infinite}
+#timer.frozen{color:#9fe9ff;text-shadow:0 0 16px #9fe9ff}
+#timer.fast{color:var(--mag)}
+@keyframes blink{50%{opacity:.55}}
+#effects{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px;max-width:min(520px,60vw)}
+.fx{font:700 10px Orbitron,"Exo 2",sans-serif;letter-spacing:.08em;padding:5px 9px 7px;border-radius:8px;position:relative;overflow:hidden;background:rgba(11,16,37,.8);border:1px solid}
+.fx.g{border-color:var(--good);color:var(--good)}.fx.b{border-color:var(--mag);color:#ff9be3}
+.fx i{position:absolute;left:0;bottom:0;height:2px;background:currentColor}
+#hudR{right:12px;top:12px;display:grid;gap:8px;justify-items:end}
+#mini{border-radius:12px;border:1px solid rgba(0,200,255,.35);background:rgba(5,7,17,.8);display:block}
+#notices{position:absolute;left:50%;top:32%;transform:translateX(-50%);z-index:4;display:grid;gap:8px;justify-items:center;pointer-events:none;width:min(560px,92vw)}
+.note{padding:12px 22px;border-radius:14px;text-align:center;animation:noteIn .35s cubic-bezier(.2,1.4,.4,1),noteOut .4s 2.2s forwards}
+.note h4{margin:0;font:900 clamp(16px,3vw,24px) Orbitron,"Exo 2",sans-serif;letter-spacing:.1em}
+.note p{margin:2px 0 0;font-size:14px;color:#dfe5ff}
+.note.g h4{color:var(--good);text-shadow:0 0 14px var(--good)}.note.b h4{color:var(--mag);text-shadow:0 0 14px var(--mag)}.note.n h4{color:var(--gold);text-shadow:0 0 14px var(--gold)}
+@keyframes noteIn{from{transform:scale(.6);opacity:0}}
+@keyframes noteOut{to{transform:translateY(-20px);opacity:0}}
+#pauseBtn{position:absolute;right:12px;bottom:12px;z-index:4;pointer-events:auto}
+#keysHint{position:absolute;left:12px;bottom:12px;font-size:12px;color:var(--dim);z-index:3;padding:8px 12px;border-radius:10px}
+/* touch controls */
+#touch{position:absolute;inset:auto 0 0 0;height:190px;z-index:4;display:none;pointer-events:none}
+#game.touch #touch{display:block}#game.touch #keysHint{display:none}
+.tbtn{position:absolute;pointer-events:auto;width:70px;height:70px;border-radius:50%;border:1.5px solid rgba(0,200,255,.5);background:rgba(11,16,37,.55);display:grid;place-items:center;font:900 14px Orbitron,"Exo 2",sans-serif;color:var(--ink);backdrop-filter:blur(6px);touch-action:none}
+.tbtn.on{background:rgba(0,200,255,.35);box-shadow:0 0 16px var(--blue)}
+.tbtn.sm{width:56px;height:56px;font-size:11px}
+@media(max-width:600px){#hudL{top:66px;width:150px;gap:6px}#hudL .hcard{padding:7px 10px}.hyear{font-size:20px}#hudR{top:66px}#hudT{top:8px}#effects{max-width:92vw}#keysHint{display:none}}
+#game.touch #pauseBtn{bottom:auto;top:auto;right:12px;bottom:200px}
+/* overlays */
+.ovl{position:fixed;inset:0;z-index:20;display:none;place-items:center;padding:16px;background:rgba(3,4,12,.72);backdrop-filter:blur(6px)}
+.ovl.on{display:grid}
+.ovl .box{width:min(640px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:26px;animation:pop .4s cubic-bezier(.2,1.3,.4,1)}
+@keyframes pop{from{transform:scale(.85);opacity:0}}
+.ovl h2{font-size:clamp(22px,4.5vw,34px);text-align:center}
+.qopts{display:grid;gap:10px;margin-top:18px}
+.qopt{display:flex;gap:12px;align-items:center;text-align:left;padding:14px 16px;border-radius:12px;border:1px solid rgba(0,200,255,.3);background:rgba(11,16,37,.65);font-size:16px;min-height:52px;transition:background .2s,border-color .2s}
+.qopt:hover{border-color:var(--blue);background:rgba(0,200,255,.12)}
+.qopt b{font-family:Orbitron,sans-serif;color:var(--blue);width:22px;flex:none}
+.qopt.right{border-color:var(--good);background:rgba(61,255,176,.15)}
+.qopt.wrong{border-color:var(--bad);background:rgba(255,77,109,.15)}
+.qfb{margin-top:14px;min-height:24px;font-size:15px}
+.rows{display:grid;gap:6px;margin:18px 0;font-size:15px}
+.rows div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.rows div b{font-family:Orbitron,sans-serif;font-variant-numeric:tabular-nums}
+.rows .tot{border:0;font-size:20px;color:var(--gold);padding-top:10px}
+.neg{color:var(--bad)}.pos{color:var(--good)}
+.btnrow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+#brief .count{font:900 clamp(60px,14vw,130px) Orbitron,"Exo 2",sans-serif;text-align:center;color:var(--blue);text-shadow:0 0 30px var(--blue)}
+.unlockmsg{text-align:center;font-family:Orbitron,sans-serif;color:var(--gold);letter-spacing:.1em;text-shadow:0 0 14px var(--gold);margin-top:6px}
+</style>
+<section id="game" class="screen">
+  <canvas id="gc"></canvas>
+  <div class="hud" id="hudL">
+    <div class="hcard glass"><div class="hyear" id="hYear">2006</div><div class="hsub" id="hCar">—</div></div>
+    <div class="hcard glass">
+      <div class="hrow"><span>Score</span><b id="hScore">0</b></div>
+      <div class="hrow"><span>Boxes</span><b id="hBoxes">0/0</b></div>
+      <div class="hrow" style="margin-top:6px"><span>Plasma</span><b id="hEnergy">100</b></div>
+      <div class="ebar"><i id="hEbar"></i></div>
+      <div class="hrow" style="margin-top:8px"><span id="hAbName">Ability</span><b id="hAb">READY</b></div>
+    </div>
+  </div>
+  <div class="hud" id="hudT"><div id="timer" class="glass">00:00</div><div id="effects"></div></div>
+  <div class="hud" id="hudR"><canvas id="mini" width="170" height="130"></canvas></div>
+  <div id="notices"></div>
+  <div id="keysHint" class="glass">W A S D / arrows drive · SPACE plasma · SHIFT/Q ability · E interact · P pause</div>
+  <button class="iconbtn" id="pauseBtn" aria-label="Pause">❚❚</button>
+  <div id="touch">
+    <button class="tbtn" data-k="left" style="left:14px;bottom:60px">◀</button>
+    <button class="tbtn" data-k="right" style="left:96px;bottom:60px">▶</button>
+    <button class="tbtn sm" data-k="interact" style="left:62px;bottom:140px">E</button>
+    <button class="tbtn" data-k="up" style="right:14px;bottom:96px">▲</button>
+    <button class="tbtn sm" data-k="down" style="right:26px;bottom:24px">▼</button>
+    <button class="tbtn sm" data-k="fire" style="right:96px;bottom:110px">FIRE</button>
+    <button class="tbtn sm" data-k="ability" style="right:96px;bottom:40px">ABIL</button>
+  </div>
+</section>
+
+<div class="ovl" id="brief"><div class="box glass" style="text-align:center"><div class="tag" id="bTag">MISSION BRIEFING</div><h2 id="bTitle" style="margin-top:8px">2006</h2><p class="muted" id="bText"></p><div class="count" id="bCount">3</div></div></div>
+
+<div class="ovl" id="quiz"><div class="box glass">
+  <div style="text-align:center"><span class="tag" id="qTag">TEMPORAL CHECKPOINT</span></div>
+  <h2 style="margin-top:10px">EXIT REACHED</h2>
+  <p style="text-align:center;margin:8px 0 0" class="muted">Answer to stabilise the timeline. Correct: +1000. Wrong: −400 and half your time bonus.</p>
+  <h3 id="qQ" style="font-family:'Exo 2';font-size:20px;letter-spacing:0;margin-top:18px;line-height:1.35"></h3>
+  <div class="qopts" id="qOpts"></div>
+  <div class="qfb" id="qFb"></div>
+  <div class="btnrow"><button class="btn primary" id="qNext" disabled>CONTINUE</button></div>
+</div></div>
+
+<div class="ovl" id="results"><div class="box glass">
+  <h2 id="rTitle" style="color:var(--good)">TIMELINE STABILISED</h2>
+  <div class="unlockmsg" id="rUnlock"></div>
+  <div class="rows" id="rRows"></div>
+  <div class="btnrow" id="rBtns"></div>
+</div></div>
+
+<div class="ovl" id="over"><div class="box glass" style="text-align:center">
+  <h2 style="color:var(--bad);font-size:clamp(34px,8vw,64px);text-shadow:0 0 24px var(--bad);animation:blink 1s steps(2) 3" id="oTitle">GAME OVER</h2>
+  <p class="muted" id="oSub">The timeline collapsed before you found the exit.</p>
+  <div class="rows" id="oRows"></div>
+  <div class="btnrow"><button class="btn primary" id="oRetry">↻ RETRY</button><button class="btn" id="oGalaxy">RETURN TO GALAXY</button></div>
+</div></div>
+
+<div class="ovl" id="pause"><div class="box glass" style="text-align:center;width:min(420px,100%)">
+  <h2>PAUSED</h2>
+  <div style="display:grid;gap:10px;margin-top:20px">
+    <button class="btn primary" id="pResume">RESUME</button>
+    <button class="btn" id="pRestart">RESTART MAZE</button>
+    <button class="btn" data-act="settings">SETTINGS</button>
+    <button class="btn" data-act="howto">HOW TO PLAY</button>
+    <button class="btn ghost" id="pQuit">QUIT TO GALAXY</button>
+  </div>
+</div></div>
+<!-- ============ PAGES: leaderboard / visitor / modes ============ -->
+<style>
+.page{overflow:auto;padding:84px 16px 40px}
+.page .inner{max-width:1100px;margin:0 auto}
+.page h2{font-size:clamp(24px,4.5vw,40px);background:linear-gradient(90deg,#fff,var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+.src{font-size:13px;color:var(--dim);margin:6px 0 16px}
+.lb{width:100%;border-collapse:collapse;font-size:14px}
+.lb th{font:700 11px Orbitron,"Exo 2",sans-serif;letter-spacing:.1em;color:var(--dim);text-align:left;padding:10px 8px;border-bottom:1px solid rgba(0,200,255,.25)}
+.lb td{padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.06);white-space:nowrap}
+.lb td.n,.lb th.n{text-align:right;font-variant-numeric:tabular-nums}
+.lb tr.me td{background:rgba(0,200,255,.08)}
+.lb tr.me td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
+.rk{font-family:Orbitron,sans-serif;font-weight:900;width:44px}
+.rk.r1{color:var(--gold);text-shadow:0 0 10px var(--gold)}.rk.r2{color:#d8e2f2}.rk.r3{color:#e09a5b}
+.ai{font:700 9px Orbitron,"Exo 2",sans-serif;padding:2px 5px;border-radius:4px;background:rgba(255,255,255,.1);color:var(--dim);margin-left:6px;vertical-align:1px}
+.tblwrap{overflow-x:auto;padding:6px 10px}
+.toggle{display:inline-flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.toggle input{width:18px;height:18px;accent-color:var(--blue)}
+.vgrid{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:18px}
+.vlist{padding:12px;display:grid;gap:6px;align-content:start;max-height:62vh;overflow:auto}
+.vitem{display:flex;justify-content:space-between;gap:8px;padding:12px;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.03);text-align:left;font-size:15px}
+.vitem:hover,.vitem.sel{border-color:var(--blue);background:rgba(0,200,255,.1)}
+.vcard{padding:24px}
+.live{display:inline-flex;align-items:center;gap:6px;font:700 11px Orbitron,"Exo 2",sans-serif;letter-spacing:.1em;color:var(--bad)}
+.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--bad);box-shadow:0 0 8px var(--bad);animation:blink 1s steps(2) infinite}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{font:700 12px Orbitron,"Exo 2",sans-serif;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.15);color:#6b7199}
+.chip.d{border-color:var(--gold);color:var(--gold);box-shadow:0 0 8px rgba(255,201,74,.35)}
+.chip.c{border-color:var(--blue);color:var(--blue)}
+.prog{height:10px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:8px}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--purple),var(--gold))}
+.big{font:900 clamp(30px,5vw,48px) Orbitron,"Exo 2",sans-serif;color:var(--gold)}
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:16px;margin-top:16px}
+.mode{padding:20px;display:flex;flex-direction:column;gap:10px}
+.mode h3{font-size:17px;color:var(--blue)}
+.mode p{margin:0;color:#c9d2f5;font-size:14px;flex:1}
+.chal{display:grid;gap:10px}
+.chal .row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(138,53,255,.3);flex-wrap:wrap}
+.chal .row div{flex:1;min-width:180px}
+.medal{font:700 11px Orbitron,"Exo 2",sans-serif;letter-spacing:.08em}
+.carpick{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.carpick button{padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.03);font-size:13px}
+.carpick button.sel{border-color:var(--blue);background:rgba(0,200,255,.15)}
+@media(max-width:760px){.vgrid{grid-template-columns:minmax(0,1fr)}.vlist{max-height:30vh}}
+.backbar{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;gap:12px;padding:12px 16px;background:linear-gradient(180deg,rgba(5,7,17,.95),rgba(5,7,17,0))}
+</style>
+<section id="leaderboard" class="screen page">
+  <div class="backbar"><button class="btn small ghost" data-act="back">← BACK</button><span class="brand">TIME DRIFT</span></div>
+  <div class="inner">
+    <h2>LEADERBOARD</h2>
+    <div class="src" id="lbSrc">Loading pilots…</div>
+    <label class="toggle"><input type="checkbox" id="lbAi" checked> Show AI rival pilots</label>
+    <div class="glass tblwrap" style="margin-top:12px">
+      <table class="lb"><thead><tr><th>#</th><th>Pilot</th><th class="n">Total score</th><th class="n">Planets</th><th class="n">Best clear</th><th class="n">Passages</th><th class="n">Boxes</th><th class="n">Quiz</th></tr></thead><tbody id="lbBody"></tbody></table>
+    </div>
+  </div>
+</section>
+
+<section id="visitor" class="screen page">
+  <div class="backbar"><button class="btn small ghost" data-act="back">← BACK</button><span class="brand">TIME DRIFT</span></div>
+  <div class="inner">
+    <h2>VISITOR MODE</h2>
+    <div class="src" id="vSrc">Watch a pilot's journey through time.</div>
+    <div class="vgrid"><div class="vlist glass" id="vList"></div><div class="vcard glass" id="vCard"></div></div>
+  </div>
+</section>
+
+<section id="modes" class="screen page">
+  <div class="backbar"><button class="btn small ghost" data-act="back">← BACK</button><span class="brand">TIME DRIFT</span></div>
+  <div class="inner">
+    <h2>GAME MODES</h2>
+    <p class="src">Pick your machine for Time Attack, Endless and Challenge runs (cars from planets you have unlocked).</p>
+    <div class="glass" style="padding:14px 16px"><b class="orb" style="font-size:12px;letter-spacing:.1em;color:var(--dim)">MACHINE</b><div class="carpick" id="mCars"></div></div>
+    <div class="modes">
+      <div class="mode glass"><h3>CAMPAIGN</h3><p>The main journey: 9 worlds from 2006 to 2046, one every five years. Each world unlocks the next.</p><button class="btn primary small" data-act="galaxy">OPEN GALAXY</button></div>
+      <div class="mode glass"><h3>TIME ATTACK</h3><p>Fixed maze per planet, no mystery boxes, no quiz, clock counts up. Beat your best time.</p><div class="carpick" id="mTA"></div></div>
+      <div class="mode glass"><h3>ENDLESS</h3><p>Random mazes that grow harder every stage. Leftover seconds carry over. How far can you drift?</p><div class="muted" id="mEnd" style="font-size:13px"></div><button class="btn small" id="mEndless">START ENDLESS</button></div>
+    </div>
+    <h3 class="orb" style="margin:28px 0 12px;font-size:18px;color:var(--mag)">CHALLENGE MISSIONS</h3>
+    <div class="chal" id="mChal"></div>
+  </div>
+</section>
+
+<!-- ============ MODALS ============ -->
+<style>
+.modal{position:fixed;inset:0;z-index:40;display:none;place-items:center;padding:16px;background:rgba(3,4,12,.7);backdrop-filter:blur(6px)}
+.modal.on{display:grid}
+.modal .box{width:min(720px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:26px;position:relative;animation:pop .35s cubic-bezier(.2,1.3,.4,1)}
+.modal h2{font-size:24px;margin-bottom:12px}
+.modal h3{font-size:14px;letter-spacing:.1em;color:var(--blue);margin:18px 0 8px}
+.keys{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;font-size:14px}
+kbd{font:700 11px Orbitron,"Exo 2",sans-serif;padding:3px 7px;border-radius:5px;border:1px solid rgba(0,200,255,.4);background:rgba(0,200,255,.08);white-space:nowrap}
+.fxlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:8px;font-size:13px}
+.fxlist div{padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.03)}
+.fxlist b{display:block;font:700 11px Orbitron,"Exo 2",sans-serif;letter-spacing:.06em}
+.field{display:grid;gap:6px;margin:12px 0}
+.field label{font-size:13px;color:var(--dim)}
+.field input[type=text]{font:16px "Exo 2";padding:12px 14px;border-radius:10px;border:1px solid rgba(0,200,255,.35);background:rgba(5,7,17,.7);color:var(--ink)}
+.field input[type=range]{width:100%;accent-color:var(--blue);height:28px}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:10px 0;font-size:15px}
+.srow select{font:15px "Exo 2";padding:8px;border-radius:8px;background:#0b1025;color:var(--ink);border:1px solid rgba(0,200,255,.35)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,calc(100% + 60px));visibility:hidden;z-index:60;padding:14px 22px;border-radius:14px;max-width:min(560px,92vw);text-align:center;transition:transform .35s cubic-bezier(.2,1.2,.4,1);font-size:15px}
+#toast.on{transform:translate(-50%,0);visibility:visible}
+#toast b{display:block;font-family:Orbitron,sans-serif;letter-spacing:.08em;color:var(--mag);font-size:14px}
+</style>
+<div class="modal" id="mHow"><div class="box glass"><button class="iconbtn close" data-close>✕</button>
+  <h2>HOW TO PLAY</h2>
+  <p>Pick an unlocked planet, choose a car from that year, find the <b style="color:var(--good)">exit portal</b> in the maze before the countdown hits zero, then answer a question about that year's cars to unlock the next world, five years later.</p>
+  <h3>CONTROLS</h3>
+  <div class="keys"><span><kbd>W</kbd> <kbd>↑</kbd></span><span>Accelerate forward</span><span><kbd>S</kbd> <kbd>↓</kbd></span><span>Brake / reverse</span><span><kbd>A</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd></span><span>Steer left / right</span><span><kbd>SPACE</kbd></span><span>Fire a plasma pulse (20 energy) that breaks cracked walls</span><span><kbd>SHIFT</kbd> <kbd>Q</kbd></span><span>Your car's special ability (cooldown)</span><span><kbd>E</kbd></span><span>Interact: open a nearby box or scan a cracked wall</span><span><kbd>P</kbd> <kbd>ESC</kbd></span><span>Pause</span><span>Touch</span><span>On-screen pad appears on touch screens (or force it in Settings)</span></div>
+  <h3>WALLS</h3>
+  <p style="margin:0;font-size:14px">Neon steel walls can't be broken. <b style="color:#ffb347">Cracked amber walls</b> can be blasted, and each one is a gamble: some hide rewards, some hide <b style="color:var(--gold)">shortcuts</b> (+250), some trigger traps. Scan one with <kbd>E</kbd> to find out first. Plasma energy is limited: it recharges slowly and from cyan energy cells. Red hexagon floor mines trigger hazards.</p>
+  <h3>MYSTERY BOXES</h3><div class="fxlist" id="howFx"></div>
+  <h3>SCORING</h3>
+  <p style="margin:0;font-size:14px">Clear bonus 1000 + 15 per second left + 100 per box + 50 per wall + 250 per shortcut + 50 per hazard survived, minus 15 per collision and 150 per retry. Quiz: +1000 or −400. Later planets multiply the total (×1.0 to ×2.2). Your total score is the sum of your best result on each planet plus your Endless and Challenge bests.</p>
+</div></div>
+
+<div class="modal" id="mSet"><div class="box glass" style="width:min(460px,100%)"><button class="iconbtn close" data-close>✕</button>
+  <h2>SETTINGS</h2>
+  <div class="srow"><span>Sound</span><button class="btn small" id="sMute">ON</button></div>
+  <div class="field"><label for="sMaster">Master volume</label><input type="range" id="sMaster" min="0" max="1" step=".05"></div>
+  <div class="field"><label for="sMusic">Music</label><input type="range" id="sMusic" min="0" max="1" step=".05"></div>
+  <div class="field"><label for="sSfx">Effects and engine</label><input type="range" id="sSfx" min="0" max="1" step=".05"></div>
+  <div class="srow"><span>Screen glitch and shake</span><button class="btn small" id="sGlitch">ON</button></div>
+  <div class="srow"><span>Touch controls</span><select id="sTouch"><option value="auto">Auto</option><option value="on">Always</option><option value="off">Never</option></select></div>
+  <div class="field"><label for="sNick">Pilot nickname</label><input type="text" id="sNick" maxlength="16" autocomplete="off"></div>
+  <div class="btnrow"><button class="btn small ghost" id="sReset" style="color:var(--bad)">RESET CAMPAIGN</button><button class="btn small primary" data-close>DONE</button></div>
+</div></div>
+
+<div class="modal" id="mNick"><div class="box glass" style="width:min(460px,100%);text-align:center">
+  <h2>IDENTIFY, PILOT</h2><p class="muted">Your nickname appears on the leaderboard and in visitor mode.</p>
+  <form id="nickForm"><div class="field"><input type="text" id="nickIn" maxlength="16" placeholder="e.g. NovaDrifter" autocomplete="off" required></div>
+  <button class="btn primary" type="submit">BEGIN THE JOURNEY</button></form>
+</div></div>
+
+<div class="modal" id="mConfirm"><div class="box glass" style="width:min(460px,100%);text-align:center">
+  <h2 id="cTitle">ARE YOU SURE?</h2><p class="muted" id="cText"></p>
+  <div class="btnrow"><button class="btn ghost" id="cNo">CANCEL</button><button class="btn primary" id="cYes">CONFIRM</button></div>
+</div></div>
+
+<div id="toast" class="glass" role="status"></div>
+
+<!-- ============ VICTORY ============ -->
+<style>
+#victory{overflow:auto;text-align:center;padding:40px 16px}
+#victory .stage{opacity:0;transition:opacity 1.2s,transform 1.2s;transform:translateY(20px)}
+#victory .stage.in{opacity:1;transform:none}
+.vtitle{font:900 clamp(30px,7vw,76px) Orbitron,"Exo 2",sans-serif;line-height:1.05;background:linear-gradient(180deg,#fff,var(--gold) 60%,#b8860b);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 30px rgba(255,201,74,.6))}
+.tl{display:flex;justify-content:center;gap:clamp(4px,1.5vw,18px);flex-wrap:wrap;margin:30px auto;max-width:1000px}
+.tl .t{display:grid;justify-items:center;gap:6px;font:700 12px Orbitron,"Exo 2",sans-serif;opacity:0;transform:scale(.4);transition:all .5s cubic-bezier(.2,1.5,.4,1)}
+.tl .t.in{opacity:1;transform:none}
+.tl .t .p{width:clamp(32px,6vw,60px);height:clamp(32px,6vw,60px);position:relative;filter:drop-shadow(0 0 10px var(--gold))}
+#vCar{width:min(420px,90vw);height:200px;display:block;margin:0 auto}
+</style>
+<section id="victory" class="screen">
+  <div class="stage" id="v1"><div class="tag" style="background:rgba(255,201,74,.2);color:var(--gold)">2046 · JOURNEY COMPLETE</div><h1 class="vtitle" style="margin-top:14px">MASTER OF TIME</h1><div class="orb" style="color:var(--gold);letter-spacing:.3em;margin-top:8px;font-size:clamp(12px,2.4vw,20px)">THE ULTIMATE DRIVER</div></div>
+  <div class="tl" id="vTl"></div>
+  <div class="stage" id="v2"><canvas id="vCar" width="840" height="400"></canvas><div class="orb" id="vCarName" style="margin-top:6px"></div></div>
+  <div class="stage" id="v3" style="margin-top:20px"><div class="muted">FINAL SCORE</div><div class="big" id="vScore" style="font-size:clamp(40px,8vw,80px)">0</div>
+    <p style="max-width:560px;margin:10px auto;color:#c9d2f5">Congratulations, <b id="vNick"></b>. You drove through forty years of automotive evolution, from analog legends to the time-drive itself. The timeline is yours.</p>
+    <div class="btnrow"><button class="btn gold" data-act="leaderboard">VIEW LEADERBOARD</button><button class="btn" data-act="galaxy">RETURN TO GALAXY</button><button class="btn ghost" data-act="modes">PLAY OTHER MODES</button></div></div>
+</section>
+<script>
+{
+"use strict";
+/* ================= UTILITIES ================= */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function rng(seed){let s=(seed>>>0)||123456789;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
+const fmtT=s=>{s=Math.max(0,s);const m=Math.floor(s/60),r=s-m*60;return String(m).padStart(2,'0')+':'+(r<10?'0':'')+r.toFixed(1);};
+const fmtN=n=>Math.round(n).toLocaleString('en-US');
+const angDiff=(a,b)=>{let d=b-a;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;return d;};
+
+/* ================= GAME DATA ================= */
+// 9 worlds, one every five years.
+const PLANETS=[
+ {year:2006,name:'Analogue Prime',era:'Analog Legends',diff:'Cadet',type:'rock',pal:['#2a1206','#8a3b12','#d9782f','#f6c27a'],glow:'#ff9a3c',
+  desc:'The last golden age of hydraulic steering, manual gearboxes and screaming naturally aspirated engines. A 1,000 hp Bugatti has just rewritten the rulebook.',
+  quiz:{q:'Which generation of the Porsche 911, introduced in 2004, was in production in 2006?',o:['996','997','991','993'],a:1,fact:'The 997 replaced the 996 in 2004 and brought back the classic round headlights.'}},
+ {year:2011,name:'Carbonis',era:'The Carbon Age',diff:'Pilot',type:'gas',pal:['#1a1300','#6b5200','#f2a900','#fff0a8'],glow:'#f2c200',
+  desc:'Carbon-fibre tubs move from race cars to road cars. Supercars get lighter, stiffer and angrier, and dual-clutch gearboxes become the norm.',
+  quiz:{q:'Which Lamborghini debuted at the 2011 Geneva Motor Show as the successor to the Murciélago?',o:['Huracán','Gallardo','Aventador','Urus'],a:2,fact:'The Aventador LP700-4 arrived with a carbon-fibre monocoque and a 700 PS V12.'}},
+ {year:2016,name:'Volta Rising',era:'Hypercar Wars & Electric Dawn',diff:'Racer',type:'ice',pal:['#06142e','#1f4f8f','#69a8e8','#e6f3ff'],glow:'#4fa8ff',
+  desc:'1,500 horsepower hypercars clash on the top end while electric sedans embarrass sports cars off the line. The old order starts to crack.',
+  quiz:{q:'Which Bugatti was unveiled at the 2016 Geneva Motor Show as the successor to the Veyron?',o:['Divo','Chiron','EB110','Bolide'],a:1,fact:'The Chiron kept the quad-turbo W16 but raised output to 1,500 PS.'}},
+ {year:2021,name:'Electra',era:'The Electric Surge',diff:'Veteran',type:'tech',pal:['#04121a','#00495e','#00c8ff','#c8f6ff'],glow:'#00C8FF',
+  desc:'Electric hypercars break acceleration records that combustion engines held for a century. Over-the-air updates turn cars into software.',
+  quiz:{q:'The Rimac Nevera, an all-electric hypercar revealed in 2021, comes from which country?',o:['Sweden','Croatia','Italy','Germany'],a:1,fact:'Rimac Automobili is based near Zagreb, Croatia.'}},
+ {year:2026,name:'Hybris',era:'Hybrid Hypercars & Software Cars',diff:'Elite',type:'lava',pal:['#1a0205','#6b0010','#ff2a3c','#ffc0a0'],glow:'#ff3b5c',
+  desc:'Hybrid hypercars blend downsized combustion engines with electric boost, and racing rulebooks push electric power to nearly half the output.',
+  quiz:{q:'Ferrari\'s F80 hypercar, revealed in 2024 as the successor to LaFerrari, uses which powertrain?',o:['Naturally aspirated V12','Twin-turbo V6 hybrid','Quad-motor electric only','Twin-turbo V8'],a:1,fact:'The F80 pairs a 3.0-litre twin-turbo V6 with electric motors for about 1,200 cv.'}},
+ {year:2031,name:'Autonoma',era:'Autonomous Streets',diff:'Master',type:'tech',pal:['#0a0420','#2b1166','#8A35FF','#e7d6ff'],glow:'#8A35FF',future:true,
+  desc:'Imagined future. Cities hand their streets to self-driving traffic. Human drivers keep the thrill alive on closed "manual lanes".',
+  intel:'Autonoma\'s city lanes run at full Level 5 autonomy: no steering wheel required.',
+  quiz:{q:'Imagined future: at which level of driving automation do Autonoma\'s 2031 city lanes run?',o:['Level 2','Level 3','Level 4','Level 5'],a:3,fact:'Level 5 means the car can drive anywhere, in any conditions, with no human input.'}},
+ {year:2036,name:'Aerodyne',era:'Ground-Effect Skyways',diff:'Legend',type:'gas',pal:['#001a14','#00664f','#3dffb0','#eafff6'],glow:'#3dffb0',future:true,
+  desc:'Imagined future. Racers skim elevated skyways glued down by fans that suck the car onto the road at any speed.',
+  intel:'Skyway racers stay glued to the track with active ground-effect fans.',
+  quiz:{q:'Imagined future: what keeps Aerodyne\'s 2036 skyway racers glued to the track?',o:['Rocket boosters','Magnetic tyres','Active ground-effect fans','Helium bodywork'],a:2,fact:'Fan cars existed in 1978 (Brabham BT46B) and again in 2022 (Gordon Murray T.50); Aerodyne simply never stopped.'}},
+ {year:2041,name:'Quantara',era:'Quantum-Battery Racing',diff:'Mythic',type:'ice',pal:['#1a0018','#6e0f63','#FF36C7','#ffe0f6'],glow:'#FF36C7',future:true,
+  desc:'Imagined future. Solid-state "quantum" batteries charge in ninety seconds and racing becomes a pure sprint with no pit strategy.',
+  intel:'Quantara\'s grid runs on solid-state quantum batteries that recharge in 90 seconds.',
+  quiz:{q:'Imagined future: what powers the 2041 Quantara racing grid?',o:['Hydrogen fuel cells','Solid-state quantum batteries','Fusion micro-reactors','Synthetic petrol'],a:1,fact:'Solid-state batteries were already the industry\'s big bet in the 2020s.'}},
+ {year:2046,name:'Chronos',era:'The Time-Drive Civilisation',diff:'Ultimate',type:'chrono',pal:['#06030f','#2a0f5e','#00C8FF','#FFC94A'],glow:'#FFC94A',future:true,ring:true,
+  desc:'Imagined future. The end of the road and the beginning of time travel: cars that turn raw speed into temporal folding.',
+  intel:'The Chronos time-drive converts the car\'s kinetic energy into a temporal fold.',
+  quiz:{q:'Imagined future: what does the 2046 Chronos time-drive convert into a temporal fold?',o:['Solar wind','The driver\'s heartbeat','Kinetic energy from speed','Dark matter fuel'],a:2,fact:'Faster car, deeper fold. That is why only the fastest drivers reach 2046.'}}
+];
+
+const ABIL={
+ NITRO:{name:'Nitro Burst',cd:8,desc:'Doubles thrust and top speed for 2 s.'},
+ DRIFT:{name:'Drift King',cd:10,desc:'Perfect grip and +40% steering for 5 s.'},
+ CAP:{name:'Capacitor Dump',cd:14,desc:'Instantly restores 50 plasma energy.'},
+ RADAR:{name:'Radar Ping',cd:12,desc:'Charts the maze around you and points to the exit for 5 s.'},
+ SHIELD:{name:'EMP Shield',cd:18,desc:'Blocks negative effects for 6 s.'},
+ AUTO:{name:'Autopilot',cd:16,desc:'Drives the optimal route by itself for 3 s.'},
+ PHASE:{name:'Phase Dash',cd:14,desc:'Phase through inner walls for 1.2 s.'},
+ SLIP:{name:'Time Slip',cd:20,desc:'Freezes the countdown for 5 s.'},
+ REWIND:{name:'Chrono Rewind',cd:15,desc:'Rewinds your position 3 s and clears negative effects.'}
+};
+
+// top: km/h, acc: 0-100 km/h seconds (approximate published figures for real cars), hand: 1-10, cap: plasma capacity
+const CARS={
+ p997:{year:2006,name:'Porsche 911 Carrera S (997)',maker:'Porsche',debut:2004,top:293,acc:4.8,hand:9,cap:100,ab:'DRIFT',shape:'classic',col:'#c9d2de',acc2:'#20283a'},
+ fordgt:{year:2006,name:'Ford GT',maker:'Ford',debut:2004,top:330,acc:3.8,hand:7,cap:100,ab:'NITRO',shape:'gt',col:'#1f5fd6',acc2:'#f4f7ff'},
+ veyron:{year:2006,name:'Bugatti Veyron 16.4',maker:'Bugatti',debut:2005,top:407,acc:2.5,hand:5,cap:110,ab:'CAP',shape:'hyper',col:'#1a2440',acc2:'#7f93bd'},
+ aventador:{year:2011,name:'Lamborghini Aventador LP700-4',maker:'Lamborghini',debut:2011,top:350,acc:2.9,hand:7,cap:100,ab:'NITRO',shape:'wedge',col:'#f2a900',acc2:'#1a1a1a'},
+ mp412c:{year:2011,name:'McLaren MP4-12C',maker:'McLaren',debut:2011,top:333,acc:3.3,hand:9,cap:100,ab:'DRIFT',shape:'classic',col:'#ff6a00',acc2:'#1a1a1a'},
+ gtr:{year:2011,name:'Nissan GT-R (R35)',maker:'Nissan',debut:2007,top:315,acc:3.2,hand:8,cap:110,ab:'RADAR',shape:'coupe',col:'#e8e8ea',acc2:'#2a2d35'},
+ chiron:{year:2016,name:'Bugatti Chiron',maker:'Bugatti',debut:2016,top:420,acc:2.4,hand:6,cap:110,ab:'NITRO',shape:'hyper',col:'#0a2d6b',acc2:'#86a9dd'},
+ fordgt2:{year:2016,name:'Ford GT (2nd generation)',maker:'Ford',debut:2015,top:348,acc:3.0,hand:9,cap:100,ab:'DRIFT',shape:'gt',col:'#c62828',acc2:'#15161a'},
+ p90d:{year:2016,name:'Tesla Model S P90D',maker:'Tesla',debut:2015,top:250,acc:2.8,hand:6,cap:130,ab:'CAP',shape:'sedan',col:'#e9eef5',acc2:'#1c2230',ev:true},
+ nevera:{year:2021,name:'Rimac Nevera',maker:'Rimac',debut:2021,top:412,acc:1.9,hand:8,cap:120,ab:'RADAR',shape:'hyper',col:'#2b3a4a',acc2:'#00c8ff',ev:true},
+ plaid:{year:2021,name:'Tesla Model S Plaid',maker:'Tesla',debut:2021,top:322,acc:2.1,hand:7,cap:140,ab:'CAP',shape:'sedan',col:'#b0121b',acc2:'#1c2230',ev:true},
+ taycan:{year:2021,name:'Porsche Taycan Turbo S',maker:'Porsche',debut:2019,top:260,acc:2.8,hand:9,cap:120,ab:'SHIELD',shape:'coupe',col:'#4a8f7b',acc2:'#16201d',ev:true},
+ f80:{year:2026,name:'Ferrari F80',maker:'Ferrari',debut:2024,top:350,acc:2.15,hand:9,cap:120,ab:'NITRO',shape:'wedge',col:'#d40000',acc2:'#141414'},
+ w1:{year:2026,name:'McLaren W1',maker:'McLaren',debut:2024,top:350,acc:2.7,hand:9,cap:120,ab:'DRIFT',shape:'classic',col:'#ff7a00',acc2:'#121212'},
+ neverar:{year:2026,name:'Rimac Nevera R',maker:'Rimac',debut:2025,top:431,acc:1.8,hand:8,cap:130,ab:'SHIELD',shape:'hyper',col:'#2a7fff',acc2:'#0d1424',ev:true},
+ av1:{year:2031,name:'Aurora Vector AV-1',maker:'Aurora Motors (fictional)',debut:2031,top:380,acc:1.7,hand:9,cap:140,ab:'AUTO',shape:'pod',col:'#a88bff',acc2:'#f4f7ff',ev:true},
+ pulse:{year:2031,name:'Kinetix Pulse',maker:'Kinetix (fictional)',debut:2031,top:400,acc:1.6,hand:8,cap:130,ab:'RADAR',shape:'blade',col:'#00e0ff',acc2:'#0b1025',ev:true},
+ glide:{year:2031,name:'Novaline Glide 31',maker:'Novaline (fictional)',debut:2031,top:360,acc:1.9,hand:10,cap:140,ab:'SHIELD',shape:'pod',col:'#f4f7ff',acc2:'#8A35FF',ev:true},
+ sky:{year:2036,name:'Helios Skyrunner',maker:'Helios Dynamics (fictional)',debut:2036,top:450,acc:1.5,hand:9,cap:150,ab:'PHASE',shape:'blade',col:'#3dffb0',acc2:'#0b1025',ev:true},
+ mistral:{year:2036,name:'Aerodyne Mistral GX',maker:'Aerodyne (fictional)',debut:2036,top:470,acc:1.4,hand:8,cap:140,ab:'NITRO',shape:'blade',col:'#f4f7ff',acc2:'#00a37a',ev:true},
+ halo:{year:2036,name:'Kinetix Halo 36',maker:'Kinetix (fictional)',debut:2036,top:430,acc:1.6,hand:10,cap:150,ab:'SHIELD',shape:'pod',col:'#ffd24a',acc2:'#1a1a1a',ev:true},
+ qracer:{year:2041,name:'Quanta Q-Racer',maker:'Quanta Works (fictional)',debut:2041,top:520,acc:1.2,hand:9,cap:160,ab:'SLIP',shape:'blade',col:'#FF36C7',acc2:'#1a0018',ev:true},
+ spectre:{year:2041,name:'Volt Spectre VS-9',maker:'Volt (fictional)',debut:2041,top:540,acc:1.1,hand:8,cap:150,ab:'PHASE',shape:'blade',col:'#20232f',acc2:'#FF36C7',ev:true},
+ arc:{year:2041,name:'Helios Arc-41',maker:'Helios Dynamics (fictional)',debut:2041,top:500,acc:1.3,hand:10,cap:160,ab:'AUTO',shape:'pod',col:'#9fe9ff',acc2:'#8A35FF',ev:true},
+ chronos:{year:2046,name:'Chronos Infinity',maker:'Chronos Automotive (fictional)',debut:2046,top:600,acc:.9,hand:10,cap:180,ab:'REWIND',shape:'ring',col:'#FFC94A',acc2:'#0b1025',ev:true},
+ paradox:{year:2046,name:'Paradox GT',maker:'Paradox (fictional)',debut:2046,top:620,acc:.9,hand:9,cap:170,ab:'SLIP',shape:'ring',col:'#8A35FF',acc2:'#00C8FF',ev:true},
+ eventide:{year:2046,name:'Eventide Zero',maker:'Eventide (fictional)',debut:2046,top:580,acc:1.0,hand:10,cap:180,ab:'PHASE',shape:'blade',col:'#0b1025',acc2:'#FFC94A',ev:true}
+};
+for(const [id,c] of Object.entries(CARS)){c.id=id;}
+PLANETS.forEach((p,i)=>{p.i=i;p.cars=Object.values(CARS).filter(c=>c.year===p.year).map(c=>c.id);});
+
+// Mystery box effects. dur in seconds (0 = instant)
+const EFFECTS={
+ turbo:{name:'TURBO BOOST',good:1,dur:6,desc:'Top speed and thrust surge.'},
+ freeze:{name:'TIME FREEZE',good:1,dur:6,desc:'The countdown stops.'},
+ magnet:{name:'MAGNET',good:1,dur:10,desc:'Nearby boxes fly to you.'},
+ reveal:{name:'MAP REVEAL',good:1,dur:8,desc:'The whole maze is visible.'},
+ teleport:{name:'TELEPORT',good:1,dur:0,desc:'Warped closer to the exit.'},
+ shield:{name:'SHIELD',good:1,dur:12,desc:'Negative effects are blocked.'},
+ finder:{name:'SHORTCUT FINDER',good:1,dur:15,desc:'Hidden shortcut walls glow gold.'},
+ bonus:{name:'BONUS POINTS',good:1,dur:0,desc:'+500 points.'},
+ blackout:{name:'BLACKOUT',good:0,dur:9,desc:'Darkness. Only your headlights remain.'},
+ mirror:{name:'MIRROR WORLD',good:0,dur:9,desc:'The world is flipped.'},
+ reversed:{name:'REVERSED CONTROLS',good:0,dur:8,desc:'Steering and throttle are inverted.'},
+ accel:{name:'TIME ACCELERATION',good:0,dur:8,desc:'The countdown runs 2.5× faster.'},
+ slow:{name:'SLOW MOTION',good:0,dur:8,desc:'Your car is sluggish.'},
+ fake:{name:'FAKE EXIT',good:0,dur:0,desc:'An exit signal appears… is it real?'},
+ gravity:{name:'GRAVITY DISTORTION',good:0,dur:8,desc:'Your tyres lose grip. Expect drift.'},
+ glitch:{name:'SCREEN GLITCH',good:0,dur:6,desc:'Temporal interference on your display.'},
+ portal:{name:'PORTAL TRAP',good:0,dur:0,desc:'Flung to a random point in the maze.'},
+ inversion:{name:'SCORE INVERSION',good:0,dur:10,desc:'Points you earn now count negative.'}
+};
+const GOOD_FX=Object.keys(EFFECTS).filter(k=>EFFECTS[k].good), BAD_FX=Object.keys(EFFECTS).filter(k=>!EFFECTS[k].good);
+const BOX_COLS=['#00C8FF','#8A35FF','#FF36C7','#FFC94A','#3dffb0'];
+
+const CHALLENGES=[
+ {id:'lightsout',name:'Lights Out',desc:'Permanent blackout. Only your headlights cut through the dark.',d:3,mods:{perm:['blackout']},timeMul:1.15},
+ {id:'chaos',name:'Chaos Theory',desc:'Every mystery box is a negative effect, but each one is worth 3× points.',d:2,mods:{allNeg:true,boxMul:3},timeMul:1.1},
+ {id:'zero',name:'Zero Point',desc:'No plasma energy, no regeneration and 25% less time.',d:4,mods:{noEnergy:true},timeMul:.75},
+ {id:'mirror',name:'Mirror Dimension',desc:'The world is flipped and your controls are reversed for the whole run.',d:3,mods:{perm:['mirror','reversed']},timeMul:1.3}
+];
+
+// Clearly labelled computer-controlled rival pilots that give the leaderboard something to chase.
+const AI_RIVALS=[
+ {nick:'HAL-9 DRIFT',score:24800,completed:9,bestTime:41.2,passages:58,boxes:140,qr:8,qt:9},
+ {nick:'K.I.T.T. NOVA',score:15200,completed:7,bestTime:44.8,passages:37,boxes:96,qr:6,qt:7},
+ {nick:'GHOST-2031',score:9100,completed:5,bestTime:49.5,passages:22,boxes:61,qr:4,qt:5},
+ {nick:'RUSTBUCKET',score:3900,completed:3,bestTime:58.1,passages:9,boxes:30,qr:2,qt:3},
+ {nick:'TIN LIZZIE',score:1200,completed:1,bestTime:71.0,passages:3,boxes:9,qr:1,qt:1}
+].map((r,i)=>({...r,id:'ai'+i,ai:true}));
+
+/* ================= SOUND (WebAudio synthesis, starts after first interaction) ================= */
+const Snd={ctx:null,want:null,mode:null,timer:null,eng:null,
+ init(){
+  if(this.ctx){if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});return;}
+  try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const c=new AC();this.ctx=c;
+   this.m=c.createGain();this.m.connect(c.destination);
+   this.mu=c.createGain();this.fx=c.createGain();this.fx.connect(this.m);this.mu.connect(this.m);
+   const dl=c.createDelay(1);dl.delayTime.value=.36;const fb=c.createGain();fb.gain.value=.38;const lp=c.createBiquadFilter();lp.frequency.value=2000;
+   this.mu.connect(dl);dl.connect(lp);lp.connect(fb);fb.connect(dl);lp.connect(this.m);
+   const len=c.sampleRate;const b=c.createBuffer(1,len,c.sampleRate);const d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;this.nb=b;
+   this.apply();if(this.want){const w=this.want;this.mode=null;this.music(w);}
+  }catch(e){this.ctx=null;}
+ },
+ apply(){if(!this.ctx)return;const s=App.save.settings,t=this.ctx.currentTime;this.m.gain.setTargetAtTime(s.muted?0:s.master,t,.05);this.mu.gain.setTargetAtTime(s.music*.55,t,.05);this.fx.gain.setTargetAtTime(s.sfx,t,.05);},
+ tone(f,d,o={}){const c=this.ctx;if(!c)return;const t=c.currentTime+(o.delay||0);const os=c.createOscillator(),g=c.createGain();os.type=o.type||'sine';os.frequency.setValueAtTime(f,t);if(o.to)os.frequency.exponentialRampToValueAtTime(o.to,t+d);if(o.detune)os.detune.value=o.detune;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(o.v??.2,t+(o.a||.005));g.gain.exponentialRampToValueAtTime(.0001,t+d);os.connect(g);g.connect(o.dest||this.fx);os.start(t);os.stop(t+d+.05);},
+ noise(d,o={}){const c=this.ctx;if(!c)return;const t=c.currentTime+(o.delay||0);const s=c.createBufferSource();s.buffer=this.nb;const f=c.createBiquadFilter();f.type=o.type||'lowpass';f.frequency.setValueAtTime(o.f||1200,t);if(o.to)f.frequency.exponentialRampToValueAtTime(o.to,t+d);f.Q.value=o.q||1;const g=c.createGain();g.gain.setValueAtTime(o.v??.3,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(f);f.connect(g);g.connect(o.dest||this.fx);s.start(t,Math.random()*.5);s.stop(t+d+.05);},
+ play(n){if(!this.ctx)return;const T=(f,d,o)=>this.tone(f,d,o);switch(n){
+  case'click':T(880,.06,{type:'triangle',v:.12});break;
+  case'hover':T(1400,.03,{v:.04});break;
+  case'collect':T(660,.09,{type:'triangle',v:.18});T(990,.14,{type:'triangle',v:.16,delay:.06});break;
+  case'good':[523,659,784,1046].forEach((f,i)=>T(f,.18,{type:'triangle',v:.15,delay:i*.05}));break;
+  case'bad':T(300,.35,{type:'sawtooth',v:.12,to:90});T(310,.35,{type:'square',v:.06,to:95});break;
+  case'turbo':T(150,.6,{type:'sawtooth',v:.14,to:900});this.noise(.6,{v:.15,f:400,to:4000,type:'bandpass'});break;
+  case'teleport':T(200,.5,{type:'sine',v:.2,to:2400});T(2400,.4,{type:'sine',v:.1,to:300,delay:.3});break;
+  case'destroy':this.noise(.5,{v:.5,f:2500,to:120});T(90,.4,{type:'square',v:.15,to:40});break;
+  case'hit':this.noise(.15,{v:.35,f:600,to:80});T(70,.15,{type:'sine',v:.3,to:40});break;
+  case'zap':T(1800,.18,{type:'sawtooth',v:.08,to:200});break;
+  case'spark':this.noise(.08,{v:.2,f:4000,type:'highpass'});break;
+  case'deny':T(180,.12,{type:'square',v:.1});T(140,.18,{type:'square',v:.1,delay:.12});break;
+  case'unlock':[392,523,659,784,1046,1318].forEach((f,i)=>T(f,.5,{type:'triangle',v:.13,delay:i*.08}));T(1568,1,{type:'sine',v:.08,delay:.5});break;
+  case'win':[523,659,784,1046,784,1046,1318].forEach((f,i)=>T(f,.3,{type:'square',v:.07,delay:i*.11}));T(65,1.2,{type:'sawtooth',v:.1,delay:.3});break;
+  case'fail':[392,370,330,262].forEach((f,i)=>T(f,.4,{type:'sawtooth',v:.09,delay:i*.18}));break;
+  case'right':T(784,.15,{type:'triangle',v:.18});T(1175,.3,{type:'triangle',v:.18,delay:.1});break;
+  case'wrong':T(220,.4,{type:'square',v:.12,to:110});break;
+  case'tick':T(1200,.04,{type:'square',v:.05});break;
+  case'blocked':T(1000,.25,{type:'sine',v:.15,to:500});this.noise(.2,{v:.1,f:3000,type:'highpass'});break;
+  case'ability':T(400,.3,{type:'triangle',v:.15,to:1200});break;
+  case'whoosh':this.noise(.9,{v:.25,f:300,to:3000,type:'bandpass',q:2});break;
+  case'warp':this.noise(2,{v:.3,f:100,to:6000,type:'bandpass',q:3});T(60,2,{type:'sawtooth',v:.1,to:400});break;
+ }},
+ music(mode){this.want=mode;if(!this.ctx||this.mode===mode)return;this.mode=mode;clearInterval(this.timer);this.step=0;this.next=this.ctx.currentTime+.15;if(mode)this.timer=setInterval(()=>this.sched(),90);},
+ sched(){const c=this.ctx;if(!c)return;while(this.next<c.currentTime+.35){this.beat(this.next,this.step++);this.next+=this.mode==='menu'?.42:.13;}},
+ hz:m=>440*Math.pow(2,(m-69)/12),
+ beat(t,i){const d=t-this.ctx.currentTime,H=this.hz;
+  if(this.mode==='menu'){const prog=[[45,52,57,60],[41,48,53,57],[48,55,60,64],[43,50,55,59]];const ch=prog[Math.floor(i/10)%4];
+   if(i%10===0)ch.forEach(m=>{this.tone(H(m),4.6,{type:'sawtooth',v:.035,a:1.6,delay:d,dest:this.padF()});this.tone(H(m),4.6,{type:'sawtooth',v:.035,a:1.6,delay:d,detune:9,dest:this.padF()});});
+   if(Math.random()<.5){const sc=[69,72,74,76,79,81,84];this.tone(H(sc[Math.random()*sc.length|0]),.9,{type:'sine',v:.05,delay:d,dest:this.mu});}
+  }else if(this.mode==='game'){const root=33+(App.cur?App.cur.planet:0)%5*2;const s=i%16;
+   if(s%4===0)this.tone(120,.18,{type:'sine',v:.22,to:40,delay:d,dest:this.mu});
+   if(s%2===1)this.noise(.05,{v:.05,f:7000,type:'highpass',delay:d,dest:this.mu});
+   if(s%2===0){const pat=[0,0,12,0,7,0,10,12];this.tone(H(root+pat[(s/2)|0]),.12,{type:'sawtooth',v:.05,delay:d,dest:this.bassF()});}
+   if(s===14&&Math.random()<.6)this.tone(H(root+36+[0,3,7,10][Math.random()*4|0]),.25,{type:'triangle',v:.04,delay:d,dest:this.mu});
+  }},
+ padF(){if(!this._pf){const f=this.ctx.createBiquadFilter();f.frequency.value=900;f.connect(this.mu);this._pf=f;}return this._pf;},
+ bassF(){if(!this._bf){const f=this.ctx.createBiquadFilter();f.frequency.value=500;f.Q.value=6;f.connect(this.mu);this._bf=f;}return this._bf;},
+ engineStart(ev){const c=this.ctx;if(!c||this.eng)return;const o1=c.createOscillator(),o2=c.createOscillator(),f=c.createBiquadFilter(),g=c.createGain();
+  o1.type=ev?'sine':'sawtooth';o2.type=ev?'triangle':'square';f.type='lowpass';f.frequency.value=ev?2400:500;g.gain.value=0;o1.connect(f);o2.connect(f);f.connect(g);g.connect(this.fx);o1.start();o2.start();this.eng={o1,o2,f,g,ev};},
+ engine(r,thr){const e=this.eng;if(!e)return;const t=this.ctx.currentTime;r=clamp(r,0,1.6);
+  if(e.ev){e.o1.frequency.setTargetAtTime(180+r*700,t,.05);e.o2.frequency.setTargetAtTime(360+r*1400,t,.05);e.g.gain.setTargetAtTime(.015+r*.03+thr*.01,t,.08);}
+  else{e.o1.frequency.setTargetAtTime(38+r*130,t,.05);e.o2.frequency.setTargetAtTime(19+r*65,t,.05);e.f.frequency.setTargetAtTime(300+r*900+thr*400,t,.05);e.g.gain.setTargetAtTime(.04+r*.05+thr*.03,t,.08);}},
+ engineStop(){const e=this.eng;if(!e)return;this.eng=null;try{e.g.gain.setTargetAtTime(0,this.ctx.currentTime,.05);e.o1.stop(this.ctx.currentTime+.3);e.o2.stop(this.ctx.currentTime+.3);}catch(x){}}
+};
+
+/* ================= STORAGE: local + shared backend (pluggable) ================= */
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+let bc=null;try{bc=new BroadcastChannel('timedrift');}catch(e){}
+// Local backend: this browser only. Pilots of all local profiles live in td_pilots.
+const LocalBackend={name:'local',
+ savePilot(id,doc){const all=LS.get('td_pilots',{});all[id]=doc;LS.set('td_pilots',all);try{bc&&bc.postMessage('pilots');}catch(e){}},
+ subscribe(cb){const emit=()=>cb(Object.entries(LS.get('td_pilots',{})).map(([id,d])=>({id,...d})));emit();
+  if(bc)bc.onmessage=emit;addEventListener('storage',e=>{if(e.key==='td_pilots')emit();});return()=>{};}};
+// Shared backend: the artifact's db capability (every signed-in viewer of the page sees the same board).
+// A REST or Socket.IO backend could implement the same three methods: savePilot, loadSave/writeSave, subscribe.
+const CloudBackend={name:'cloud',db:null,uid:null,canWrite:true,q:{},busy:{},
+ async init(){try{if(!window.claude||typeof claude.use!=='function')return false;const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);if(!db||!user)return false;const uid=await user.id();if(!uid)return false;this.db=db;this.uid=uid;return true;}catch(e){return false;}},
+ async write(path,doc){if(!this.canWrite)return;this.q[path]=doc;if(this.busy[path])return;this.busy[path]=1;
+  while(this.q[path]){const d=this.q[path];this.q[path]=null;try{await this.db.doc(path).set(d);}catch(e){if(e&&e.code==='invalid_argument'){this.canWrite=false;}if(e&&e.code==='unavailable'){await new Promise(r=>setTimeout(r,800+Math.random()*800));if(!this.q[path])this.q[path]=d;}else break;}}
+  this.busy[path]=0;},
+ savePilot(id,doc){this.write('pilots/'+this.uid,doc);},
+ writeSave(save){this.write('data/users/'+this.uid+'/save',{json:JSON.stringify(save),updatedAt:save.updatedAt});},
+ async loadSave(){try{const s=await this.db.doc('data/users/'+this.uid+'/save').get();if(s.exists){const d=s.data();return JSON.parse(d.json);}}catch(e){}return null;},
+ subscribe(cb,onErr){try{return this.db.collection('pilots').orderBy('score','desc').limit(300).onSnapshot(s=>cb(s.docs.map(d=>({id:d.id,...d.data()})),s.metadata),e=>onErr&&onErr(e));}catch(e){onErr&&onErr(e);return()=>{};}}
+};
+function cleanPilot(p){const n=k=>{const v=Number(p[k]);return isFinite(v)?v:0;};
+ return {id:String(p.id||''),nick:String(p.nick||'Pilot').slice(0,16),score:n('score'),completed:clamp(n('completed'),0,9),done:Array.isArray(p.done)?p.done.map(Number).filter(y=>y>=2006&&y<=2046).slice(0,9):[],
+  bestTime:n('bestTime'),passages:n('passages'),boxes:n('boxes'),qr:n('qr'),qt:n('qt'),year:n('year')||2006,status:String(p.status||'idle').slice(0,20),live:n('live'),updatedAt:n('updatedAt'),ai:!!p.ai};}
+
+/* ================= PROCEDURAL PLANET TEXTURES ================= */
+function hexRgb(h){h=h.replace('#','');return[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)];}
+function ramp(pal,t){t=clamp(t,0,.999)*(pal.length-1);const i=Math.floor(t),f=t-i,a=pal[i],b=pal[i+1];return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f];}
+function planetTex(p,seed,W=256,H=128){
+ const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');const img=x.createImageData(W,H),D=img.data;
+ const R=rng(seed),P=64,g=new Float32Array(P*P);for(let i=0;i<g.length;i++)g[i]=R();
+ const vn=(u,v,px)=>{const xi=Math.floor(u),yi=Math.floor(v),xf=u-xi,yf=v-yi,sx=xf*xf*(3-2*xf),sy=yf*yf*(3-2*yf);const X0=((xi%px)+px)%px,X1=(X0+1)%px,Y0=((yi%P)+P)%P,Y1=(Y0+1)%P;
+  const a=g[Y0*P+X0],b=g[Y0*P+X1],cc=g[Y1*P+X0],d=g[Y1*P+X1];return lerp(lerp(a,b,sx),lerp(cc,d,sx),sy);};
+ const fbm=(u,v)=>{let s=0,amp=.5,f=4;for(let o=0;o<5;o++){s+=amp*vn(u*f,v*f,f);amp*=.5;f*=2;}return s;};
+ const pal=p.pal.map(hexRgb);
+ for(let j=0;j<H;j++)for(let i=0;i<W;i++){const u=i/W,v=j/H*.5;let n=fbm(u,v),t;
+  switch(p.type){
+   case'gas':t=.5+.5*Math.sin(v*2*40+n*7);t=t*.7+n*.4;break;
+   case'ice':t=n*1.25-.05;if(Math.abs(fbm(u+.3,v+.2)-.5)<.012)t=1;break;
+   case'lava':{const r=1-Math.abs(2*n-1);t=Math.pow(r,5)*1.1+n*.25;break;}
+   case'tech':t=n*1.1-.1;if(n>.52&&(i%16===0||j%12===0))t=.98;if(n>.55&&R()<.02)t=1;break;
+   case'chrono':t=.5+.5*Math.sin(v*2*22+n*10+Math.sin(u*Math.PI*2*3)*1.5);t=t*.75+n*.3;if(Math.abs(Math.sin(v*2*60+n*20))<.04)t=1;break;
+   default:t=n*1.2-.08+.1*Math.sin(v*2*16);}
+  const col=ramp(pal,t),k=(j*W+i)*4;D[k]=col[0];D[k+1]=col[1];D[k+2]=col[2];D[k+3]=255;}
+ x.putImageData(img,0,0);
+ if(p.type==='rock'||p.type==='ice'){for(let k=0;k<26;k++){const cx=R()*W,cy=10+R()*(H-20),r=1.5+R()*R()*9;x.fillStyle='rgba(0,0,0,.28)';x.beginPath();x.arc(cx,cy,r,0,7);x.fill();x.fillStyle='rgba(255,255,255,.12)';x.beginPath();x.arc(cx-r*.25,cy-r*.25,r*.7,0,7);x.fill();}}
+ return c.toDataURL();
+}
+const TEX={};
+function applyTextures(root=document){root.querySelectorAll('.sphere[data-tex]').forEach(s=>{const i=+s.dataset.tex;const t=s.querySelector('.tex');const src=s.dataset.hi&&TEX['hi'+i]?TEX['hi'+i]:TEX[i];if(t&&src)t.style.backgroundImage='url('+src+')';});}
+
+/* ================= SPACE BACKGROUND (stars, nebula, passing ships, warp) ================= */
+const BG={c:$('#bg'),stars:[],ships:[],warp:0,active:true,nextShip:0,
+ resize(){const d=Math.min(2,devicePixelRatio||1);this.d=d;this.w=innerWidth;this.h=innerHeight;this.c.width=this.w*d;this.c.height=this.h*d;this.x=this.c.getContext('2d');
+  const n=Math.min(700,(this.w*this.h)/2200|0);this.stars=Array.from({length:n},()=>({x:Math.random()*this.w,y:Math.random()*this.h,z:.2+Math.random()*.8,tw:Math.random()*6}));
+  const nb=document.createElement('canvas');nb.width=this.w/2|0||1;nb.height=this.h/2|0||1;const q=nb.getContext('2d');q.globalCompositeOperation='lighter';
+  [['138,53,255',.18,.2,.7],['255,54,199',.1,.8,.25],['0,200,255',.12,.65,.75],['138,53,255',.1,.9,.9],['0,90,200',.14,.3,.15]].forEach(([c,a,px,py])=>{const r=Math.max(nb.width,nb.height)*.55;const gr=q.createRadialGradient(px*nb.width,py*nb.height,0,px*nb.width,py*nb.height,r);gr.addColorStop(0,`rgba(${c},${a})`);gr.addColorStop(1,'rgba(0,0,0,0)');q.fillStyle=gr;q.fillRect(0,0,nb.width,nb.height);});
+  this.neb=nb;},
+ frame(t,dt){if(!this.active)return;const x=this.x,w=this.w,h=this.h;x.setTransform(this.d,0,0,this.d,0,0);x.fillStyle='#050711';x.fillRect(0,0,w,h);
+  x.globalAlpha=.9+.1*Math.sin(t*.0003);x.drawImage(this.neb,Math.sin(t*.00005)*20-20,Math.cos(t*.00004)*14-14,w+40,h+28);x.globalAlpha=1;
+  const cx=w/2,cy=h/2,wp=this.warp;
+  for(const s of this.stars){
+   if(wp>0.01){const dx=s.x-cx,dy=s.y-cy;s.x+=dx*wp*dt*2.4*s.z+Math.sign(dx||1)*wp*dt*20;s.y+=dy*wp*dt*2.4*s.z;
+    if(s.x<0||s.x>w||s.y<0||s.y>h){s.x=cx+(Math.random()-.5)*60;s.y=cy+(Math.random()-.5)*60;}
+    x.strokeStyle=`rgba(200,235,255,${.4+s.z*.6})`;x.lineWidth=s.z*1.6;x.beginPath();x.moveTo(s.x,s.y);x.lineTo(s.x-dx*wp*.12,s.y-dy*wp*.12);x.stroke();}
+   else{s.x-=s.z*dt*4;if(s.x<0)s.x+=w;const a=.35+.65*s.z*(.6+.4*Math.sin(t*.002+s.tw));x.fillStyle=`rgba(244,247,255,${a})`;x.fillRect(s.x,s.y,s.z*1.8,s.z*1.8);}}
+  if(t>this.nextShip&&wp<.1){this.nextShip=t+3500+Math.random()*6000;const ltr=Math.random()<.5,y=h*(.08+Math.random()*.5);this.ships.push({x:ltr?-40:w+40,y,vx:(ltr?1:-1)*(70+Math.random()*120),vy:(Math.random()-.5)*20,s:.5+Math.random()*.8,c:['#00C8FF','#FF36C7','#8A35FF'][Math.random()*3|0]});}
+  this.ships=this.ships.filter(s=>{s.x+=s.vx*dt;s.y+=s.vy*dt;const dir=Math.sign(s.vx);x.save();x.translate(s.x,s.y);x.scale(dir*s.s,s.s);
+   const gr=x.createLinearGradient(-90,0,0,0);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,s.c);x.strokeStyle=gr;x.lineWidth=2;x.beginPath();x.moveTo(-90,0);x.lineTo(-6,0);x.stroke();
+   x.fillStyle='#cfd8ff';x.beginPath();x.moveTo(14,0);x.lineTo(-8,-6);x.lineTo(-4,0);x.lineTo(-8,6);x.closePath();x.fill();x.fillStyle=s.c;x.fillRect(-10,-1.5,4,3);x.restore();return s.x>-120&&s.x<w+120;});
+ }
+};
+
+/* ================= CAR RENDERER (procedural, top-down, nose toward +x) ================= */
+const PROF={classic:[[-15,5.5],[-13.5,7.2],[-6,7.5],[4,6.9],[11,6],[14.5,4.4],[15,2]],gt:[[-15,6.5],[-12,7.6],[0,7.6],[8,6.9],[13,6],[15,4]],hyper:[[-15,6],[-13,7.7],[-2,7.9],[8,7.3],[13,6.2],[15,4.2]],
+ wedge:[[-15,6.8],[-12,7.7],[0,7.7],[9,6.6],[14,4],[15.5,1.6]],coupe:[[-15,6.2],[-13,7.3],[2,7.4],[11,6.8],[14.5,5.4],[15,3]],sedan:[[-15.5,6],[-14,7.2],[10,7.2],[14,6.2],[15.5,4]],
+ pod:[[-14,4],[-11,7],[2,7.6],[10,6.4],[14,4],[15,1.5]],blade:[[-15,7],[-12,7.7],[-4,6.2],[6,4.6],[16.5,.8]],ring:[[-14,6],[-10,7.7],[4,7],[12,4.6],[16,1]]};
+const SMOOTH={classic:1,coupe:1,sedan:1,pod:1,ring:1};
+function bodyPath(x,sh,sc=1){const P=PROF[sh],pts=P.map(([a,b])=>[a*sc,b*sc]).concat(P.slice().reverse().map(([a,b])=>[a*sc,-b*sc]));x.beginPath();
+ if(SMOOTH[sh]){x.moveTo((pts[0][0]+pts[pts.length-1][0])/2,(pts[0][1]+pts[pts.length-1][1])/2);for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];x.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2);}}
+ else{pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));}x.closePath();}
+function drawCar(x,car,o={}){
+ const sh=car.shape,hover=sh==='pod'||sh==='blade'||sh==='ring',t=o.t||0;x.save();
+ if(o.alpha!=null)x.globalAlpha=o.alpha;
+ if(o.boost){for(let k=0;k<2;k++){const L=10+Math.random()*12;x.fillStyle=k?'rgba(255,255,255,.9)':(car.ev?'rgba(0,200,255,.8)':'rgba(255,140,40,.85)');x.beginPath();x.moveTo(-14,-3+k*1.5);x.lineTo(-14-L*(k?.5:1),0);x.lineTo(-14,3-k*1.5);x.fill();}}
+ x.fillStyle='rgba(0,0,0,.5)';x.save();x.translate(2,3);bodyPath(x,sh,1.04);x.fill();x.restore();
+ if(hover){const g=x.createRadialGradient(0,0,2,0,0,20);g.addColorStop(0,car.acc2==='#0b1025'?'rgba(0,200,255,.45)':'rgba(138,53,255,.45)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.beginPath();x.ellipse(0,0,20,12,0,0,7);x.fill();}
+ else{x.fillStyle='#08080b';[[-9,1],[-9,-1],[9.5,1],[9.5,-1]].forEach(([wx,s])=>{x.fillRect(wx-3.6,s*7.2-1.8,7.2,3.6);});}
+ const g=x.createLinearGradient(0,-8,0,8);g.addColorStop(0,shade(car.col,-.25));g.addColorStop(.5,shade(car.col,.18));g.addColorStop(1,shade(car.col,-.3));x.fillStyle=g;bodyPath(x,sh);x.fill();
+ x.strokeStyle='rgba(255,255,255,.25)';x.lineWidth=.6;x.stroke();
+ x.save();bodyPath(x,sh);x.clip();
+ if(sh==='gt'){x.fillStyle=car.acc2;x.fillRect(-16,-2.6,33,1.6);x.fillRect(-16,1,33,1.6);}
+ if(sh==='hyper'){x.fillStyle=car.acc2;x.beginPath();x.moveTo(-16,-9);x.lineTo(-1,-9);x.quadraticCurveTo(-6,0,-1,9);x.lineTo(-16,9);x.fill();}
+ if(sh==='wedge'){x.fillStyle='rgba(0,0,0,.45)';x.beginPath();x.moveTo(-13,-6);x.lineTo(-8,-4);x.lineTo(-13,-2);x.fill();x.beginPath();x.moveTo(-13,6);x.lineTo(-8,4);x.lineTo(-13,2);x.fill();}
+ if(sh==='pod'||sh==='ring'){x.strokeStyle=car.acc2;x.lineWidth=1.2;x.beginPath();x.moveTo(-12,0);x.lineTo(13,0);x.stroke();}
+ if(sh==='blade'){x.fillStyle=car.acc2;x.beginPath();x.moveTo(-15,-7);x.lineTo(14,0);x.lineTo(-15,7);x.lineTo(-11,0);x.fill();}
+ x.restore();
+ // glass
+ const gl=x.createLinearGradient(-6,0,6,0);gl.addColorStop(0,'#05070f');gl.addColorStop(.6,'#1b2b4a');gl.addColorStop(1,'#4f6a9a');x.fillStyle=gl;x.beginPath();
+ if(sh==='sedan'){x.moveTo(-9,-5);x.lineTo(5,-5.4);x.quadraticCurveTo(8,0,5,5.4);x.lineTo(-9,5);x.quadraticCurveTo(-11,0,-9,-5);}
+ else if(hover){x.ellipse(1,0,7,3.8,0,0,7);}
+ else if(sh==='classic'){x.moveTo(-6,-5);x.lineTo(3,-5);x.quadraticCurveTo(7,0,3,5);x.lineTo(-6,5);x.quadraticCurveTo(-8,0,-6,-5);}
+ else{x.moveTo(-5,-4.6);x.lineTo(4,-4.8);x.quadraticCurveTo(8,0,4,4.8);x.lineTo(-5,4.6);x.quadraticCurveTo(-7,0,-5,-4.6);}
+ x.fill();x.fillStyle='rgba(255,255,255,.35)';x.fillRect(1,-3.6,2.2,1);
+ // lights
+ const fx=PROF[sh][PROF[sh].length-1][0]-1.2,hw=PROF[sh][PROF[sh].length-2][1]-1.6;
+ if(hover){x.fillStyle='#e8fbff';x.shadowColor=car.acc2==='#0b1025'?'#00C8FF':car.col;x.shadowBlur=8;x.fillRect(fx-3,-hw*.8,1.4,hw*1.6);}
+ else{x.fillStyle='#fff6d8';x.shadowColor='#fff3b0';x.shadowBlur=6;[[1],[-1]].forEach(([s])=>{x.beginPath();x.ellipse(fx-1.5,s*hw,1.8,1.3,0,0,7);x.fill();});}
+ x.shadowBlur=o.brake?10:4;x.shadowColor='#ff2a3c';x.fillStyle=o.brake?'#ff4d5e':'#b3121f';x.fillRect(-15.3,-5.5,1.3,3);x.fillRect(-15.3,2.5,1.3,3);x.shadowBlur=0;
+ if(sh==='ring'){x.strokeStyle=car.col;x.globalAlpha*=.8;x.lineWidth=1.4;x.shadowColor=car.col;x.shadowBlur=10;x.beginPath();x.ellipse(0,0,19,11,0,t*2,t*2+5.2);x.stroke();x.shadowBlur=0;}
+ x.restore();
+}
+function shade(hex,p){const [r,g,b]=hexRgb(hex);const f=v=>clamp(Math.round(p<0?v*(1+p):v+(255-v)*p),0,255);return`rgb(${f(r)},${f(g)},${f(b)})`;}
+
+/* ================= MAZE GENERATION ================= */
+const T=48,SOLID=1,CRACK=2,REWARD=3,SHORT=4,TRAP=5,BORDER=6;
+const isBreak=v=>v>=2&&v<=5;
+function bfs(g,cols,src){const d=new Int32Array(g.length).fill(-1),q=new Int32Array(g.length);let h=0,t=0;q[t++]=src;d[src]=0;
+ while(h<t){const c=q[h++];const ns=[c+1,c-1,c+cols,c-cols];for(let k=0;k<4;k++){const n=ns[k];if(n<0||n>=g.length||g[n]||d[n]>=0)continue;d[n]=d[c]+1;q[t++]=n;}}return d;}
+function genMaze(d,seed){
+ d=clamp(d,0,12);const R=rng(seed),cw=Math.round(8+d*1.6),ch=Math.round(6+d*1.1),cols=cw*2+1,rows=ch*2+1,I=(x,y)=>y*cols+x;
+ const g=new Uint8Array(cols*rows).fill(SOLID);
+ for(let x=0;x<cols;x++){g[I(x,0)]=BORDER;g[I(x,rows-1)]=BORDER;}for(let y=0;y<rows;y++){g[I(0,y)]=BORDER;g[I(cols-1,y)]=BORDER;}
+ const vis=new Uint8Array(cw*ch),st=[[0,0]];vis[0]=1;g[I(1,1)]=0;const DIR=[[1,0],[-1,0],[0,1],[0,-1]];
+ while(st.length){const [cx,cy]=st[st.length-1],nb=[];for(const [dx,dy] of DIR){const nx=cx+dx,ny=cy+dy;if(nx>=0&&ny>=0&&nx<cw&&ny<ch&&!vis[ny*cw+nx])nb.push([nx,ny,dx,dy]);}
+  if(!nb.length){st.pop();continue;}const [nx,ny,dx,dy]=nb[R()*nb.length|0];g[I(cx*2+1+dx,cy*2+1+dy)]=0;g[I(nx*2+1,ny*2+1)]=0;vis[ny*cw+nx]=1;st.push([nx,ny]);}
+ const cands=()=>{const c=[];for(let y=1;y<rows-1;y++)for(let x=1;x<cols-1;x++){if(g[I(x,y)]!==SOLID)continue;
+  if(x%2===0&&y%2===1&&!g[I(x-1,y)]&&!g[I(x+1,y)])c.push({i:I(x,y),a:I(x-1,y),b:I(x+1,y)});else if(x%2===1&&y%2===0&&!g[I(x,y-1)]&&!g[I(x,y+1)])c.push({i:I(x,y),a:I(x,y-1),b:I(x,y+1)});}return c;};
+ const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=R()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}return a;};
+ let c=shuf(cands());const loops=Math.floor(c.length*.07);for(let k=0;k<loops;k++)g[c[k].i]=0;
+ const dist=bfs(g,cols,I(1,1));let ex=I(1,1),best=0;for(let y=1;y<rows;y+=2)for(let x=1;x<cols;x+=2){const v=dist[I(x,y)];if(v>best){best=v;ex=I(x,y);}}
+ c=cands().map(o=>({...o,gain:Math.abs(dist[o.a]-dist[o.b])})).sort((p,q)=>q.gain-p.gain);
+ const used=new Set(),nS=2+(d>>1);let s=0;for(const o of c){if(s>=nS||o.gain<10)break;g[o.i]=SHORT;used.add(o.i);s++;}
+ const rest=shuf(c.filter(o=>!used.has(o.i))),nR=2+Math.floor(d/3),nT=1+(d>>1),nC=5+d*2;let k=0;
+ for(let j=0;j<nR&&k<rest.length;j++,k++)g[rest[k].i]=REWARD;for(let j=0;j<nT&&k<rest.length;j++,k++)g[rest[k].i]=TRAP;for(let j=0;j<nC&&k<rest.length;j++,k++)g[rest[k].i]=CRACK;
+ return{cols,rows,g,start:I(1,1),exit:ex,pathLen:best,R,startDist:dist};
+}
+
+/* ================= GAME ENGINE ================= */
+class Game{
+ constructor(){this.cv=$('#gc');this.x=this.cv.getContext('2d');this.mini=$('#mini');this.mx=this.mini.getContext('2d');this.lc=document.createElement('canvas');this.lx=this.lc.getContext('2d');
+  this.in={};this.running=false;this.paused=false;this.hudT=0;this.miniT=0;this.fxKey='';}
+ resize(){const d=Math.min(2,devicePixelRatio||1);this.dpr=d;this.cv.width=innerWidth*d;this.cv.height=innerHeight*d;this.lc.width=this.cv.width;this.lc.height=this.cv.height;this.zoom=clamp(Math.min(innerWidth,innerHeight)/560,.62,1.35);}
+ setup(cfg){
+  this.cfg=cfg;cfg.mods=cfg.mods||{};const m=genMaze(cfg.d,cfg.seed),R=m.R;this.R=R;
+  Object.assign(this,{cols:m.cols,rows:m.rows,g:m.g});const car=this.car=CARS[cfg.carId];
+  this.maxV=150+(car.top-250)*.42;this.accel=120+600/car.acc;this.turn=2.3+car.hand*.24;
+  this.capE=cfg.mods.noEnergy?0:car.cap;this.energy=this.capE;
+  const s=this.tc(m.start);this.p={x:s.x,y:s.y,a:this.g[m.start+1]?Math.PI/2:0,v:0,vx:0,vy:0};
+  this.exitI=m.exit;this.exit=this.tc(m.exit);this.exitDist=bfs(this.g,this.cols,m.exit);
+  const tps=this.maxV/T*.36;let lim=(m.pathLen/tps+20)*(1-cfg.d*.022)*(cfg.timeMul||1);
+  this.timeLeft=Math.round(lim)+(cfg.carry||0);this.timeMax=this.timeLeft;this.clock=0;this.t=0;
+  const floors=[];for(let i=0;i<this.g.length;i++)if(!this.g[i]&&m.startDist[i]>=4&&i!==m.exit)floors.push(i);
+  const take=()=>{const k=R()*floors.length|0;return floors.splice(k,1)[0];};
+  const nb=cfg.noBoxes?0:7+cfg.d*2,negR=cfg.mods.allNeg?1:.28+cfg.d*.035;this.boxes=[];
+  for(let k=0;k<nb&&floors.length>10;k++){const i=take(),c=this.tc(i);const fx=R()<negR?BAD_FX[R()*BAD_FX.length|0]:GOOD_FX[R()*GOOD_FX.length|0];this.boxes.push({x:c.x,y:c.y,fx,col:BOX_COLS[R()*BOX_COLS.length|0],alive:1,ph:R()*6});}
+  this.mines=[];if(!cfg.noBoxes)for(let k=0;k<Math.min(10,cfg.d+1)&&floors.length>10;k++){const c=this.tc(take());this.mines.push({x:c.x,y:c.y,alive:1});}
+  this.cells=[];if(!cfg.mods.noEnergy)for(let k=0;k<3&&floors.length>10;k++){const c=this.tc(take());this.cells.push({x:c.x,y:c.y,alive:1});}
+  this.parts=[];this.shots=[];this.skids=[];this.scans=[];this.eff={};this.abT={};this.cool=0;this.hist=[];this.histT=0;this.fake=null;this.shake=0;this.flash=null;this.gdir={x:0,y:0,t:0};this.collCool=0;this.lastTile=-1;
+  (cfg.mods.perm||[]).forEach(k=>this.eff[k]={t:Infinity,max:1});
+  this.st={score:0,boxes:0,boxesTotal:nb,walls:0,shortcuts:0,coll:0,neg:0,effects:0};
+  this.explored=new Uint8Array(this.g.length);this.fogC=document.createElement('canvas');this.fogC.width=this.cols;this.fogC.height=this.rows;this.fx2=this.fogC.getContext('2d');
+  this.fogI=this.fx2.createImageData(this.cols,this.rows);for(let i=0;i<this.g.length;i++){const k=i*4;this.fogI.data[k]=3;this.fogI.data[k+1]=5;this.fogI.data[k+2]=16;this.fogI.data[k+3]=238;}
+  this.buildMaze();this.cam={x:this.p.x,y:this.p.y};
+  const mw=innerWidth<600?120:170;this.mini.width=mw;this.mini.height=Math.round(clamp(mw*this.rows/this.cols,60,mw));
+  this.explore(m.start,3.2);this.fxKey='~';this.in={};
+ }
+ tc(i){return{x:(i%this.cols)*T+T/2,y:Math.floor(i/this.cols)*T+T/2};}
+ ti(x,y){return Math.floor(y/T)*this.cols+Math.floor(x/T);}
+ buildMaze(){const c=this.mc=document.createElement('canvas');c.width=this.cols*T;c.height=this.rows*T;this.mcx=c.getContext('2d');this.mcx.fillStyle='#070b1c';this.mcx.fillRect(0,0,c.width,c.height);
+  for(let y=0;y<this.rows;y++)for(let x=0;x<this.cols;x++)this.drawTile(x,y);}
+ drawTile(tx,ty){const x=this.mcx,i=ty*this.cols+tx,v=this.g[i],X=tx*T,Y=ty*T;
+  if(!v){x.fillStyle='#090e22';x.fillRect(X,Y,T,T);x.strokeStyle='rgba(0,200,255,.07)';x.lineWidth=1;x.strokeRect(X+.5,Y+.5,T-1,T-1);x.fillStyle='rgba(0,200,255,.18)';x.fillRect(X+T/2-1,Y+T/2-1,2,2);
+   if(this.rubble&&this.rubble.has(i)){const r=rng(i*7);x.fillStyle='rgba(255,179,71,.18)';for(let k=0;k<7;k++)x.fillRect(X+r()*T,Y+r()*T,2+r()*4,2+r()*3);}return;}
+  const brk=isBreak(v),bord=v===BORDER,col=brk?'#ffb347':bord?'#8A35FF':'#00C8FF';
+  x.fillStyle=brk?'#24160c':bord?'#100822':'#0f1436';x.fillRect(X,Y,T,T);
+  const gr=x.createLinearGradient(X,Y,X,Y+T);gr.addColorStop(0,'rgba(255,255,255,.07)');gr.addColorStop(1,'rgba(0,0,0,.2)');x.fillStyle=gr;x.fillRect(X+5,Y+5,T-10,T-10);
+  const open=(dx,dy)=>{const nx=tx+dx,ny=ty+dy;return nx>=0&&ny>=0&&nx<this.cols&&ny<this.rows&&!this.g[ny*this.cols+nx];};
+  x.save();x.strokeStyle=col;x.lineWidth=2;x.shadowColor=col;x.shadowBlur=9;x.beginPath();
+  if(open(0,-1)){x.moveTo(X,Y+1.5);x.lineTo(X+T,Y+1.5);}if(open(0,1)){x.moveTo(X,Y+T-1.5);x.lineTo(X+T,Y+T-1.5);}if(open(-1,0)){x.moveTo(X+1.5,Y);x.lineTo(X+1.5,Y+T);}if(open(1,0)){x.moveTo(X+T-1.5,Y);x.lineTo(X+T-1.5,Y+T);}x.stroke();x.restore();
+  if(brk){const r=rng(i*13+5);x.strokeStyle='rgba(255,179,71,.75)';x.lineWidth=1.3;for(let k=0;k<3;k++){x.beginPath();let px=X+8+r()*(T-16),py=Y+6;x.moveTo(px,py);for(let s=0;s<4;s++){px+=(r()-.5)*14;py+=(T-12)/4;x.lineTo(clamp(px,X+4,X+T-4),py);}x.stroke();}}
+ }
+ redraw(i){const tx=i%this.cols,ty=Math.floor(i/this.cols);this.mcx.save();this.mcx.beginPath();this.mcx.rect((tx-1)*T,(ty-1)*T,T*3,T*3);this.mcx.clip();
+  for(let y=ty-2;y<=ty+2;y++)for(let x=tx-2;x<=tx+2;x++)if(x>=0&&y>=0&&x<this.cols&&y<this.rows)this.drawTile(x,y);this.mcx.restore();}
+ explore(ti,r){const tx=ti%this.cols,ty=Math.floor(ti/this.cols),Rr=Math.ceil(r);let dirty=false;
+  for(let dy=-Rr;dy<=Rr;dy++)for(let dx=-Rr;dx<=Rr;dx++){if(dx*dx+dy*dy>r*r)continue;const x=tx+dx,y=ty+dy;if(x<0||y<0||x>=this.cols||y>=this.rows)continue;const i=y*this.cols+x;if(!this.explored[i]){this.explored[i]=1;this.fogI.data[i*4+3]=0;dirty=true;}}
+  if(dirty)this.fx2.putImageData(this.fogI,0,0);}
+ note(h,p,k){const n=document.createElement('div');n.className='note glass '+k;n.innerHTML=`<h4>${esc(h)}</h4>${p?`<p>${esc(p)}</p>`:''}`;const box=$('#notices');box.appendChild(n);while(box.children.length>3)box.firstChild.remove();setTimeout(()=>n.remove(),2700);}
+ burst(x,y,c,n=24,sp=180,life=.7,size=3){for(let k=0;k<n&&this.parts.length<700;k++){const a=Math.random()*6.283,v=sp*(.3+Math.random());this.parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:life*(.5+Math.random()*.5),m:life,c,s:size*(.5+Math.random())});}}
+ pts(n,box){const mul=this.eff.inversion?-1:1;this.st.score+=n*mul*(box?(this.cfg.mods.boxMul||1):1);}
+ addEnergy(n){this.energy=Math.min(this.capE,this.energy+n);}
+ /* ---------- update ---------- */
+ update(dt){
+  const p=this.p,I=this.in,e=this.eff,ab=this.abT;this.t+=dt;
+  for(const k in e){if(e[k].t!==Infinity){e[k].t-=dt;if(e[k].t<=0){delete e[k];if(k==='blackout')this.note('LIGHTS RESTORED','','n');}}}
+  const wasPhase=!!ab.phase;for(const k in ab){ab[k]-=dt;if(ab[k]<=0)delete ab[k];}
+  if(wasPhase&&!ab.phase)this.unstick();
+  if(this.cool>0)this.cool-=dt;if(this.collCool>0)this.collCool-=dt;if(this.shake>0)this.shake=Math.max(0,this.shake-dt*30);if(this.flash){this.flash.t-=dt;if(this.flash.t<=0)this.flash=null;}
+  this.clock+=dt;
+  if(this.cfg.mode!=='timeattack'){const r=e.freeze?0:e.accel?2.5:1;this.timeLeft-=dt*r;if(this.timeLeft<=0){this.timeLeft=0;return this.end('timeout');}
+   if(this.timeLeft<10&&Math.floor(this.timeLeft*2)!==this.lastTick){this.lastTick=Math.floor(this.timeLeft*2);Snd.play('tick');}}
+  if(!this.cfg.mods.noEnergy)this.addEnergy(dt*1.6);
+  let thr=(I.up?1:0)-(I.down?1:0),st=(I.right?1:0)-(I.left?1:0);if(e.reversed){thr=-thr;st=-st;}
+  if(ab.auto){const tg=this.autoTarget();if(tg){const da=angDiff(p.a,Math.atan2(tg.y-p.y,tg.x-p.x)),ad=Math.abs(da);st=clamp(da*3,-1,1);thr=ad>.35&&p.v>this.maxV*.3?-1:ad>1.2?.15:1;}}
+  if(I.fireP){I.fireP=false;this.fire();}if(I.abP){I.abP=false;this.ability();}if(I.intP){I.intP=false;this.interact();}
+  let maxV=this.maxV,acc=this.accel;if(e.turbo){maxV*=1.5;acc*=1.6;}if(ab.nitro){maxV*=1.9;acc*=2.4;}if(e.slow){maxV*=.5;acc*=.55;}
+  if(thr>0)p.v+=acc*thr*dt;else if(thr<0)p.v-=(p.v>0?acc*1.8:acc*.7)*-thr*dt;else{const f=260*dt;p.v=Math.abs(p.v)<=f?0:p.v-Math.sign(p.v)*f;}
+  if(p.v>maxV)p.v=lerp(p.v,maxV,Math.min(1,dt*5));if(p.v<-maxV*.45)p.v=-maxV*.45;
+  const tf=clamp(Math.abs(p.v)/(this.maxV*.3),.45,1)*(ab.drift?1.4:1);p.a+=st*this.turn*tf*dt*(p.v<-5?-1:1);
+  const hx=Math.cos(p.a),hy=Math.sin(p.a),grip=e.gravity?1.4:ab.drift?28:11,k=Math.min(1,grip*dt);p.vx+=(hx*p.v-p.vx)*k;p.vy+=(hy*p.v-p.vy)*k;
+  if(e.gravity){this.gdir.t-=dt;if(this.gdir.t<=0){const a=Math.random()*6.283;this.gdir={x:Math.cos(a),y:Math.sin(a),t:1+Math.random()};}p.vx+=this.gdir.x*140*dt;p.vy+=this.gdir.y*140*dt;}
+  const lat=Math.abs(-hy*p.vx+hx*p.vy);if(Math.abs(p.v)>40&&(lat>45||(st&&Math.abs(p.v)>this.maxV*.8))){for(const s of[-1,1])this.skids.push({x:p.x-hx*9-hy*7*s,y:p.y-hy*9+hx*7*s,a:.55});if(this.skids.length>500)this.skids.splice(0,40);}
+  const sp=Math.hypot(p.vx,p.vy),n=Math.max(1,Math.ceil(sp*dt/5));for(let s=0;s<n;s++){p.x+=p.vx*dt/n;p.y+=p.vy*dt/n;this.collide();}
+  this.histT+=dt;if(this.histT>.1){this.histT=0;this.hist.push({x:p.x,y:p.y,a:p.a});if(this.hist.length>40)this.hist.shift();}
+  const ti=this.ti(p.x,p.y);if(ti!==this.lastTile){this.lastTile=ti;this.explore(ti,3.2);}
+  if(e.turbo||ab.nitro){if(Math.random()<.7)this.parts.push({x:p.x-hx*16,y:p.y-hy*16,vx:-hx*120+(Math.random()-.5)*40,vy:-hy*120+(Math.random()-.5)*40,l:.3,m:.3,c:this.car.ev?'#00C8FF':'#ff8c2a',s:3});}
+  for(const b of this.boxes){if(!b.alive)continue;const dx=p.x-b.x,dy=p.y-b.y,d=Math.hypot(dx,dy);if(e.magnet&&d<280&&d>1){b.x+=dx/d*300*dt;b.y+=dy/d*300*dt;}if(d<24)this.collect(b);}
+  for(const m of this.mines)if(m.alive&&Math.hypot(p.x-m.x,p.y-m.y)<20){m.alive=0;this.burst(m.x,m.y,'#ff4d6d',30,220);this.shake=8;this.note('PLASMA MINE','You drove over a temporal mine.','b');this.apply(['slow','reversed','glitch','portal','gravity'][Math.random()*5|0]);}
+  for(const c of this.cells)if(c.alive&&Math.hypot(p.x-c.x,p.y-c.y)<24){c.alive=0;this.addEnergy(35);this.burst(c.x,c.y,'#00C8FF',18,140);Snd.play('collect');this.note('ENERGY CELL','+35 plasma','g');}
+  if(this.fake){this.fake.t+=dt;const d=Math.hypot(p.x-this.fake.x,p.y-this.fake.y);if(d<70||this.fake.t>25){this.burst(this.fake.x,this.fake.y,'#3dffb0',40,240);if(d<70){this.note('FAKE EXIT','It was a temporal mirage.','b');Snd.play('wrong');}this.fake=null;}}
+  for(const s of this.shots){for(let k=0;k<2&&s.l>0;k++){s.x+=s.vx*dt/2;s.y+=s.vy*dt/2;const i=this.ti(s.x,s.y),v=this.g[i];if(v){s.l=0;if(isBreak(v))this.destroy(i);else{this.burst(s.x,s.y,'#9fe9ff',10,120,.3,2);Snd.play('spark');}}}s.l-=dt;}
+  this.shots=this.shots.filter(s=>s.l>0);
+  for(const q of this.parts){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vx*=.94;q.vy*=.94;q.l-=dt;}this.parts=this.parts.filter(q=>q.l>0);
+  for(const s of this.skids)s.a-=dt*.04;if(this.skids.length&&this.skids[0].a<=0)this.skids=this.skids.filter(s=>s.a>0);
+  for(const s of this.scans)s.t-=dt;this.scans=this.scans.filter(s=>s.t>0);
+  const k2=Math.min(1,dt*5);this.cam.x+=(p.x+p.vx*.3-this.cam.x)*k2;this.cam.y+=(p.y+p.vy*.3-this.cam.y)*k2;
+  Snd.engine(Math.abs(p.v)/this.maxV,thr>0?1:0);
+  if(Math.hypot(p.x-this.exit.x,p.y-this.exit.y)<26)return this.end('exit');
+ }
+ collide(){const p=this.p,r=9,ph=!!this.abT.phase,C=this.cols;
+  const x0=Math.floor((p.x-r)/T),x1=Math.floor((p.x+r)/T),y0=Math.floor((p.y-r)/T),y1=Math.floor((p.y+r)/T);
+  for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++){if(tx<0||ty<0||tx>=C||ty>=this.rows)continue;const v=this.g[ty*C+tx];if(!v||(ph&&v!==BORDER))continue;
+   const cx=clamp(p.x,tx*T,tx*T+T),cy=clamp(p.y,ty*T,ty*T+T),dx=p.x-cx,dy=p.y-cy,d2=dx*dx+dy*dy;if(d2>=r*r)continue;let d=Math.sqrt(d2),nx,ny;
+   if(d<1e-4){const l=p.x-tx*T,rr=tx*T+T-p.x,u=p.y-ty*T,b=ty*T+T-p.y,m=Math.min(l,rr,u,b);if(m===l){nx=-1;ny=0;d=-l;}else if(m===rr){nx=1;ny=0;d=-rr;}else if(m===u){nx=0;ny=-1;d=-u;}else{nx=0;ny=1;d=-b;}}else{nx=dx/d;ny=dy/d;}
+   const pen=r-d;p.x+=nx*pen;p.y+=ny*pen;const vn=p.vx*nx+p.vy*ny;
+   if(vn<0){p.vx-=vn*nx*1.2;p.vy-=vn*ny*1.2;if(-vn>55){p.v*=.55;if(this.collCool<=0){this.collCool=.35;this.st.coll++;Snd.play('hit');this.shake=Math.min(10,-vn/25);this.burst(p.x-nx*r,p.y-ny*r,'#ffd27a',10,160,.35,2);}}}}}
+ unstick(){const p=this.p,i=this.ti(p.x,p.y);if(!this.g[i])return;const d=bfsAny(this.g,this.cols,i);if(d>=0){const c=this.tc(d);p.x=c.x;p.y=c.y;p.vx=p.vy=0;p.v=0;}}
+ autoTarget(){const i=this.ti(this.p.x,this.p.y),cur=this.exitDist[i];if(cur<=0)return this.exit;for(const n of[i+1,i-1,i+this.cols,i-this.cols])if(this.exitDist[n]===cur-1){const step=n-i;let m=n;while(this.exitDist[m+step]===this.exitDist[m]-1&&this.exitDist[m]>0&&Math.abs(m-n)<4*Math.abs(step))m+=step;const c=this.tc(m),pc=this.tc(i);if(m===n)return c;const ax=Math.abs(step)===1;return ax?{x:c.x,y:pc.y}:{x:pc.x,y:c.y};}return null;}
+ fire(){if(this.energy<20){Snd.play('deny');this.note('LOW PLASMA','Pulses cost 20 energy.','n');return;}this.energy-=20;const p=this.p,a=p.a;this.shots.push({x:p.x+Math.cos(a)*16,y:p.y+Math.sin(a)*16,vx:Math.cos(a)*640+p.vx*.3,vy:Math.sin(a)*640+p.vy*.3,l:1.1});Snd.play('zap');}
+ destroy(i){const v=this.g[i];this.g[i]=0;(this.rubble=this.rubble||new Set()).add(i);const c=this.tc(i);this.burst(c.x,c.y,'#ffb347',42,260,.9,4);this.burst(c.x,c.y,'#fff',12,320,.4,2);
+  Snd.play('destroy');this.shake=9;this.st.walls++;this.pts(50);this.redraw(i);this.exitDist=bfs(this.g,this.cols,this.exitI);this.explore(i,1.5);this.scans=this.scans.filter(s=>s.i!==i);
+  if(v===REWARD){this.boxes.push({x:c.x,y:c.y,fx:GOOD_FX[Math.random()*GOOD_FX.length|0],col:'#FFC94A',alive:1,ph:0});this.st.boxesTotal++;this.note('HIDDEN CACHE','A reward was sealed inside the wall.','g');}
+  if(v===SHORT){this.st.shortcuts++;this.pts(250);this.note('SHORTCUT OPENED','+250 · a hidden passage through time','n');}
+  if(v===TRAP){this.note('TRAP WALL!','The wall was rigged.','b');this.apply(BAD_FX[Math.random()*BAD_FX.length|0]);}}
+ collect(b){b.alive=0;this.st.boxes++;this.pts(100,true);this.burst(b.x,b.y,b.col,30,220);Snd.play('collect');this.apply(b.fx);}
+ interact(){const p=this.p;let best=null,bd=90;for(const b of this.boxes)if(b.alive){const d=Math.hypot(p.x-b.x,p.y-b.y);if(d<bd){bd=d;best=b;}}if(best){this.collect(best);return;}
+  let found=0;const ti=this.ti(p.x,p.y);for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const i=ti+dy*this.cols+dx;if(i<0||i>=this.g.length)continue;const v=this.g[i];if(!isBreak(v))continue;const c=this.tc(i);if(Math.hypot(c.x-p.x,c.y-p.y)>85)continue;
+   if(!this.scans.find(s=>s.i===i))this.scans.push({i,t:6,lab:v===REWARD?'CACHE INSIDE':v===SHORT?'SHORTCUT':v===TRAP?'RIGGED!':'EMPTY',col:v===TRAP?'#ff4d6d':v===CRACK?'#8d97c7':'#FFC94A'});found++;}
+  if(found){Snd.play('tick');this.note('WALL SCAN',found+' cracked wall'+(found>1?'s':'')+' analysed','n');}else{Snd.play('deny');this.note('NOTHING NEARBY','Get close to a box or a cracked wall.','n');}}
+ ability(){const id=this.car.ab,A=ABIL[id];if(this.cool>0){Snd.play('deny');return;}this.cool=A.cd;Snd.play('ability');const p=this.p,e=this.eff;
+  switch(id){case'NITRO':this.abT.nitro=2;Snd.play('turbo');break;case'DRIFT':this.abT.drift=5;break;case'CAP':this.addEnergy(50);break;
+   case'RADAR':this.abT.radar=5;this.explore(this.ti(p.x,p.y),7.5);break;case'SHIELD':if(!(e.shield&&e.shield.t>6))e.shield={t:6,max:6};break;
+   case'AUTO':this.abT.auto=3;break;case'PHASE':this.abT.phase=1.2;break;case'SLIP':if(!(e.freeze&&e.freeze.t>5))e.freeze={t:5,max:5};break;
+   case'REWIND':{const h=this.hist[Math.max(0,this.hist.length-30)];if(h){this.burst(p.x,p.y,'#FFC94A',30,200);p.x=h.x;p.y=h.y;p.a=h.a;p.v=p.vx=p.vy=0;}for(const k in e)if(!EFFECTS[k]?.good&&e[k].t!==Infinity&&k!=='shield'&&k!=='freeze')delete e[k];Snd.play('teleport');break;}}
+  this.note(A.name.toUpperCase(),A.desc,'g');this.flash={c:'0,200,255',t:.25,m:.25};}
+ apply(id){const E=EFFECTS[id],e=this.eff,p=this.p;
+  if(!E.good&&e.shield){this.note('BLOCKED',E.name+' absorbed by your shield','g');Snd.play('blocked');return;}
+  this.st.effects++;if(!E.good)this.st.neg++;Snd.play(E.good?'good':'bad');this.flash={c:E.good?'61,255,176':'255,54,199',t:.35,m:.35};
+  const warp=i=>{this.burst(p.x,p.y,'#8A35FF',36,260);const c=this.tc(i);p.x=c.x;p.y=c.y;p.v=p.vx=p.vy=0;this.cam.x=c.x;this.cam.y=c.y;this.burst(c.x,c.y,'#00C8FF',36,260);Snd.play('teleport');this.explore(i,3.2);};
+  switch(id){
+   case'teleport':{const cur=this.exitDist[this.ti(p.x,p.y)],tg=Math.max(3,Math.floor(cur*.35));const opts=[];for(let i=0;i<this.g.length;i++){const d=this.exitDist[i];if(d>=tg-2&&d<=tg+2&&!this.g[i])opts.push(i);}if(opts.length)warp(opts[Math.random()*opts.length|0]);break;}
+   case'portal':{const opts=[];for(let i=0;i<this.g.length;i++)if(!this.g[i]&&this.exitDist[i]>8)opts.push(i);if(opts.length)warp(opts[Math.random()*opts.length|0]);break;}
+   case'bonus':this.pts(500);break;
+   case'fake':{const cd=bfs(this.g,this.cols,this.ti(p.x,p.y)),opts=[];for(let i=0;i<this.g.length;i++)if(cd[i]>=5&&cd[i]<=14&&i!==this.exitI)opts.push(i);if(opts.length){const i=opts[Math.random()*opts.length|0];this.fake={...this.tc(i),t:0,i};this.explore(i,1.6);}break;}
+   case'finder':{let any=false;for(let i=0;i<this.g.length;i++)if(this.g[i]===SHORT){any=true;this.explore(i,1.2);}if(!any){this.addEnergy(50);this.note('SHORTCUT FINDER','No hidden shortcuts left: +50 plasma instead','g');return;}break;}
+  }
+  if(E.dur){if(!(e[id]&&e[id].t===Infinity))e[id]={t:E.dur,max:E.dur};}
+  this.note(E.name,E.desc,E.good?'g':'b');
+  if(E.good){const n=Object.keys(e).filter(k=>EFFECTS[k]?.good&&e[k].t!==Infinity).length;if(n>=2){this.pts(100*n);setTimeout(()=>this.running&&this.note('COMBO ×'+n,'+'+100*n+' for stacking positive effects','n'),400);}}}
+ end(reason){this.running=false;Snd.engineStop();this.onEnd&&this.onEnd(reason,{...this.st,timeLeft:this.timeLeft,timeMax:this.timeMax,clock:this.clock});}
+ /* ---------- render ---------- */
+ render(){
+  const cv=this.cv,x=this.x,W=cv.width,H=cv.height,p=this.p,e=this.eff,z=this.zoom*this.dpr,mir=!!e.mirror,t=this.t,glOn=App.save.settings.glitch;
+  x.setTransform(1,0,0,1,0,0);x.fillStyle='#03040c';x.fillRect(0,0,W,H);
+  const sh=glOn?this.shake*this.dpr:0,sx=(Math.random()-.5)*sh,sy=(Math.random()-.5)*sh;
+  x.setTransform(mir?-z:z,0,0,z,(mir?W/2+this.cam.x*z:W/2-this.cam.x*z)+sx,H/2-this.cam.y*z+sy);
+  x.imageSmoothingEnabled=true;x.drawImage(this.mc,0,0);
+  x.fillStyle='#000';for(const s of this.skids){x.globalAlpha=s.a;x.fillRect(s.x-1.5,s.y-1.5,3,3);}x.globalAlpha=1;
+  if(e.finder){x.save();x.strokeStyle='#FFC94A';x.shadowColor='#FFC94A';x.shadowBlur=16;x.lineWidth=3+Math.sin(t*8)*1.5;for(let i=0;i<this.g.length;i++)if(this.g[i]===SHORT){const c=this.tc(i);x.strokeRect(c.x-T/2+3,c.y-T/2+3,T-6,T-6);}x.restore();}
+  x.font='700 9px Orbitron,sans-serif';x.textAlign='center';for(const s of this.scans){const c=this.tc(s.i);x.fillStyle='rgba(5,7,17,.85)';x.fillRect(c.x-30,c.y-8,60,16);x.fillStyle=s.col;x.fillText(s.lab,c.x,c.y+3);}
+  this.portal(x,this.exit.x,this.exit.y,t);if(this.fake)this.portal(x,this.fake.x,this.fake.y,t+1);
+  for(const c of this.cells)if(c.alive){x.save();x.translate(c.x,c.y+Math.sin(t*3+c.x)*2);x.rotate(t);x.fillStyle='#00C8FF';x.shadowColor='#00C8FF';x.shadowBlur=14;x.beginPath();x.moveTo(0,-9);x.lineTo(6,0);x.lineTo(0,9);x.lineTo(-6,0);x.fill();x.restore();}
+  for(const m of this.mines)if(m.alive){x.save();x.translate(m.x,m.y);x.globalAlpha=.45+.35*Math.sin(t*5+m.x);x.strokeStyle='#ff4d6d';x.lineWidth=2;x.beginPath();for(let k=0;k<6;k++){const a=k*Math.PI/3;x.lineTo(Math.cos(a)*11,Math.sin(a)*11);}x.closePath();x.stroke();x.fillStyle='rgba(255,77,109,.25)';x.fill();x.restore();}
+  for(const b of this.boxes)if(b.alive){x.save();x.translate(b.x,b.y+Math.sin(t*3+b.ph)*3);x.rotate(Math.sin(t*1.5+b.ph)*.4);x.shadowColor=b.col;x.shadowBlur=18;x.fillStyle='rgba(5,7,17,.9)';x.strokeStyle=b.col;x.lineWidth=2;x.fillRect(-10,-10,20,20);x.strokeRect(-10,-10,20,20);
+   x.shadowBlur=0;x.fillStyle=b.col;x.font='900 14px Orbitron,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('?',0,1);x.restore();}
+  x.globalCompositeOperation='lighter';
+  for(const s of this.shots){x.fillStyle='#9fe9ff';x.shadowColor='#00C8FF';x.shadowBlur=14;x.beginPath();x.arc(s.x,s.y,4,0,7);x.fill();x.shadowBlur=0;x.strokeStyle='rgba(0,200,255,.5)';x.lineWidth=3;x.beginPath();x.moveTo(s.x,s.y);x.lineTo(s.x-s.vx*.03,s.y-s.vy*.03);x.stroke();}
+  for(const q of this.parts){x.globalAlpha=clamp(q.l/q.m,0,1);x.fillStyle=q.c;x.fillRect(q.x-q.s/2,q.y-q.s/2,q.s,q.s);}x.globalAlpha=1;
+  const hg=x.createRadialGradient(p.x,p.y,0,p.x,p.y,150);hg.addColorStop(0,'rgba(255,245,210,.14)');hg.addColorStop(1,'rgba(255,245,210,0)');x.fillStyle=hg;x.beginPath();x.moveTo(p.x,p.y);x.arc(p.x,p.y,150,p.a-.4,p.a+.4);x.fill();
+  x.globalCompositeOperation='source-over';
+  if(this.eff.shield){x.strokeStyle='rgba(61,255,176,.7)';x.lineWidth=2;x.shadowColor='#3dffb0';x.shadowBlur=12;x.beginPath();x.arc(p.x,p.y,20+Math.sin(t*6),0,7);x.stroke();x.shadowBlur=0;}
+  x.save();x.translate(p.x,p.y);x.rotate(p.a);drawCar(x,this.car,{t,boost:this.eff.turbo||this.abT.nitro,brake:this.in.down&&p.v>0,alpha:this.abT.phase?.45:1});x.restore();
+  if(!e.reveal)x.drawImage(this.fogC,0,0,this.cols,this.rows,0,0,this.cols*T,this.rows*T);
+  if(this.abT.radar){const a=Math.atan2(this.exit.y-p.y,this.exit.x-p.x);x.save();x.translate(p.x,p.y);x.rotate(a);x.fillStyle='#3dffb0';x.shadowColor='#3dffb0';x.shadowBlur=12;x.beginPath();x.moveTo(52,0);x.lineTo(38,-8);x.lineTo(38,8);x.fill();x.restore();}
+  // lighting
+  x.setTransform(1,0,0,1,0,0);const L=this.lx,csx=mir?W/2-(p.x-this.cam.x)*z:W/2+(p.x-this.cam.x)*z,csy=H/2+(p.y-this.cam.y)*z,ha=mir?Math.PI-p.a:p.a,bo=!!e.blackout;
+  L.globalCompositeOperation='source-over';L.clearRect(0,0,W,H);L.fillStyle=`rgba(2,3,10,${bo?.975:.32})`;L.fillRect(0,0,W,H);L.globalCompositeOperation='destination-out';
+  let r1=(bo?60:240)*z,gr=L.createRadialGradient(csx,csy,0,csx,csy,r1);gr.addColorStop(0,'rgba(0,0,0,1)');gr.addColorStop(1,'rgba(0,0,0,0)');L.fillStyle=gr;L.beginPath();L.arc(csx,csy,r1,0,7);L.fill();
+  const r2=(bo?310:440)*z;gr=L.createRadialGradient(csx,csy,0,csx,csy,r2);gr.addColorStop(0,'rgba(0,0,0,1)');gr.addColorStop(.6,'rgba(0,0,0,.8)');gr.addColorStop(1,'rgba(0,0,0,0)');L.fillStyle=gr;L.beginPath();L.moveTo(csx,csy);L.arc(csx,csy,r2,ha-.45,ha+.45);L.closePath();L.fill();
+  x.drawImage(this.lc,0,0);
+  if(e.glitch&&glOn){for(let k=0;k<7;k++){const y=Math.random()*H,h=(6+Math.random()*40)*this.dpr;x.drawImage(cv,0,y,W,h,(Math.random()-.5)*50*this.dpr,y,W,h);}x.globalCompositeOperation='lighter';x.fillStyle=Math.random()<.5?'rgba(255,54,199,.12)':'rgba(0,200,255,.12)';x.fillRect(0,Math.random()*H,W,Math.random()*60*this.dpr);x.globalCompositeOperation='source-over';}
+  if(this.flash){x.fillStyle=`rgba(${this.flash.c},${.25*this.flash.t/this.flash.m})`;x.fillRect(0,0,W,H);}
+  const vg=x.createRadialGradient(W/2,H/2,Math.min(W,H)*.35,W/2,H/2,Math.max(W,H)*.75);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(5,7,17,.7)');x.fillStyle=vg;x.fillRect(0,0,W,H);
+ }
+ portal(x,X,Y,t){x.save();x.translate(X,Y);x.globalCompositeOperation='lighter';const g=x.createRadialGradient(0,0,0,0,0,26);g.addColorStop(0,'rgba(220,255,240,.9)');g.addColorStop(.4,'rgba(61,255,176,.45)');g.addColorStop(1,'rgba(0,200,255,0)');x.fillStyle=g;x.beginPath();x.arc(0,0,26,0,7);x.fill();
+  for(let k=0;k<3;k++){x.rotate(t*(1.2+k*.6)*(k%2?-1:1));x.strokeStyle=k===1?'#00C8FF':'#3dffb0';x.lineWidth=2.5;x.beginPath();x.arc(0,0,13+k*5,0,4.1);x.stroke();}x.restore();}
+ drawMini(){const c=this.mini,x=this.mx,w=c.width,h=c.height,C=this.cols,R=this.rows,s=Math.min(w/C,h/R),ox=(w-C*s)/2,oy=(h-R*s)/2,rv=!!this.eff.reveal;
+  x.clearRect(0,0,w,h);for(let i=0;i<this.g.length;i++){if(!rv&&!this.explored[i])continue;const v=this.g[i];x.fillStyle=!v?'#16224f':v===BORDER?'#3a1d7a':isBreak(v)?(this.eff.finder&&v===SHORT?'#FFC94A':'#8a5a25'):'#2a3a8f';x.fillRect(ox+(i%C)*s,oy+Math.floor(i/C)*s,Math.ceil(s),Math.ceil(s));}
+  const dot=(X,Y,col,r)=>{x.fillStyle=col;x.beginPath();x.arc(ox+X/T*s,oy+Y/T*s,r,0,7);x.fill();};
+  for(const b of this.boxes)if(b.alive&&(rv||this.explored[this.ti(b.x,b.y)]))dot(b.x,b.y,b.col,Math.max(1.5,s*.35));
+  if(rv||this.explored[this.exitI]||this.abT.radar)dot(this.exit.x,this.exit.y,'#3dffb0',Math.max(2.5,s*.6));if(this.fake)dot(this.fake.x,this.fake.y,'#3dffb0',Math.max(2.5,s*.6));
+  dot(this.p.x,this.p.y,'#fff',Math.max(2.2,s*.5));}
+}
+function bfsAny(g,cols,src){const seen=new Uint8Array(g.length),q=[src];seen[src]=1;while(q.length){const c=q.shift();if(!g[c])return c;for(const n of[c+1,c-1,c+cols,c-cols]){if(n<0||n>=g.length||seen[n]||g[n]===BORDER)continue;seen[n]=1;q.push(n);}}return -1;}
+
+/* ================= APP: state, screens, flows ================= */
+const DEF=()=>({v:1,id:'p'+Math.random().toString(36).slice(2,10),nick:'',updatedAt:0,unlocked:0,done:{},cars:{},attempts:{},
+ stats:{boxes:0,passages:0,shortcuts:0,collisions:0,quizRight:0,quizTotal:0,play:0,effects:0},ta:{},endless:{score:0,stage:0},ch:{},victory:false,modeCar:'p997',
+ settings:{master:.8,music:.5,sfx:.85,muted:false,glitch:true,touch:'auto'}});
+function loadSave(){const d=DEF(),s=LS.get('td_save',null);if(!s)return d;return{...d,...s,stats:{...d.stats,...(s.stats||{})},settings:{...d.settings,...(s.settings||{})},endless:{...d.endless,...(s.endless||{})}};}
+
+const App={save:loadSave(),game:new Game(),screen:'home',backTo:'home',pilots:[],cur:null,shipAt:0,sel:null,cloud:false,boardOk:false,
+ /* ----- persistence ----- */
+ persist(){const s=this.save;s.updatedAt=Date.now();LS.set('td_save',s);if(this.cloud){clearTimeout(this._cs);this._cs=setTimeout(()=>CloudBackend.writeSave(this.save),800);}},
+ total(){const s=this.save;let t=0;for(const y in s.done)t+=s.done[y].best||0;t+=s.endless.score||0;for(const k in s.ch)t+=s.ch[k].best||0;return Math.round(t);},
+ completed(){return Object.keys(this.save.done).length;},
+ pilotDoc(status='idle',year,live=0){const s=this.save;const times=Object.values(s.done).map(d=>d.time).filter(t=>t>0);
+  return{nick:s.nick,score:this.total(),completed:this.completed(),done:Object.keys(s.done).map(Number),bestTime:times.length?Math.round(Math.min(...times)*10)/10:0,passages:s.stats.passages,boxes:s.stats.boxes,qr:s.stats.quizRight,qt:s.stats.quizTotal,
+   year:year||PLANETS[Math.min(s.unlocked,8)].year,status,live:Math.round(live),updatedAt:Date.now()};},
+ publish(status,year,live){if(!this.save.nick)return;const d=this.pilotDoc(status,year,live);this._lastPub=Date.now();this._lastLive=d.live;
+  if(this.cloud)CloudBackend.savePilot(this.myId(),d);else LocalBackend.savePilot(this.myId(),d);
+  const me=this.pilots.find(p=>p.id===this.myId());if(!this.cloud||!me){this.pilots=this.pilots.filter(p=>p.id!==this.myId()).concat([cleanPilot({id:this.myId(),...d})]);this.renderBoards();}},
+ myId(){return this.cloud?CloudBackend.uid:this.save.id;},
+ /* ----- screens ----- */
+ show(id){if(this.screen!=='game'&&this.screen!==id&&['galaxy','home'].includes(this.screen))this.backTo=this.screen;
+  $$('.screen').forEach(s=>s.classList.toggle('on',s.id===id));this.screen=id;BG.active=id!=='game';
+  if(id!=='game')Snd.music('menu');
+  if(id==='home')this.renderHome();if(id==='galaxy'){this.renderGalaxy();requestAnimationFrame(()=>this.layout());}
+  if(id==='leaderboard'||id==='visitor')this.renderBoards();if(id==='modes')this.renderModes();},
+ toast(h,p){const t=$('#toast');t.innerHTML=(h?`<b>${esc(h)}</b>`:'')+esc(p||'');t.classList.add('on');clearTimeout(this._tt);this._tt=setTimeout(()=>t.classList.remove('on'),3200);},
+ modal(id,on=true){$(id).classList.toggle('on',on);},
+ confirm(title,text,yes){$('#cTitle').textContent=title;$('#cText').textContent=text;this.modal('#mConfirm');$('#cYes').onclick=()=>{this.modal('#mConfirm',false);yes();};$('#cNo').onclick=()=>this.modal('#mConfirm',false);},
+ flash(){const f=$('#flash');f.style.transition='none';f.style.opacity=.8;requestAnimationFrame(()=>{f.style.transition='opacity .8s';f.style.opacity=0;});},
+ warp(ms=900){Snd.play('warp');const t0=performance.now();const step=t=>{const k=(t-t0)/ms;BG.warp=k<.5?k*2:Math.max(0,2-k*2);if(k<1)requestAnimationFrame(step);else BG.warp=0;};requestAnimationFrame(step);},
+ /* ----- home ----- */
+ renderHome(){const s=this.save;$('#homePilot').innerHTML=`<span class="av">${esc((s.nick||'?')[0].toUpperCase())}</span><span>${s.nick?esc(s.nick)+' · '+fmtN(this.total())+' pts':'New pilot'}</span>`;$('#hd-worlds').textContent=this.completed()+' / 9';
+  $$('.sndbtn').forEach(b=>{b.textContent=s.settings.muted?'✕':'♪';b.title=s.settings.muted?'Unmute':'Mute';});},
+ start(){const s=this.save;if(!s.nick){this.modal('#mNick');setTimeout(()=>$('#nickIn').focus(),50);return;}
+  if(this.completed()>0||s.unlocked>0)this.confirm('NEW JOURNEY?','Your campaign restarts at 2006. Time Attack, Endless and Challenge records are kept.',()=>{this.resetCampaign();this.launch();});else this.launch();},
+ cont(){if(!this.save.nick){this.toast('NO SAVED JOURNEY','Start your journey first. Progress saves automatically.');return;}this.launch();},
+ resetCampaign(){const s=this.save,d=DEF();Object.assign(s,{unlocked:0,done:{},cars:{},attempts:{},victory:false,stats:d.stats});this.shipAt=0;this.persist();this.publish('idle');},
+ launch(){Snd.init();Snd.play('whoosh');const sh=$('#launchShip');sh.classList.remove('go');void sh.offsetWidth;sh.classList.add('go');
+  setTimeout(()=>{this.warp(1100);this.flash();},1100);setTimeout(()=>{this.shipAt=Math.min(this.save.unlocked,8);this.show('galaxy');setTimeout(()=>this.openPanel(this.shipAt),350);},1500);},
+ /* ----- galaxy ----- */
+ buildGalaxy(){const box=$('#planets');box.innerHTML=PLANETS.map(p=>`<button class="pl" data-i="${p.i}" style="--glow:${p.glow}" aria-label="${p.year} ${esc(p.name)}"><div class="orbit"></div>${p.ring?'<div class="ring"></div>':''}<div class="sphere" data-tex="${p.i}"><div class="tex" style="--spin:${26+p.i*5}s"></div></div>${p.ring?'<div class="ring front"></div>':''}<div class="lock"><svg width="40%" viewBox="0 0 24 24" fill="none" stroke="#c9d2f5" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2" fill="rgba(5,7,17,.6)"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><span class="yr">${p.year}<span class="nm">${esc(p.name)}</span></span></button>`).join('');
+  applyTextures(box);box.querySelectorAll('.pl').forEach(b=>b.onclick=()=>this.clickPlanet(+b.dataset.i));},
+ layout(){const m=$('#map');m.style.top=$('#galaxy .topbar').offsetHeight+'px';const w=m.clientWidth,h=m.clientHeight;if(!w)return;const portrait=h>w*1.1;
+  const pts=PLANETS.map((p,i)=>{if(i===8)return[w/2,h*(portrait?.5:.52)];const t=i/8,r=.34+.66*(1-t),a=Math.PI*.82+i*1.02;return[w/2+Math.cos(a)*r*w*(portrait?.4:.42),h*(portrait?.5:.52)+Math.sin(a)*r*h*(portrait?.4:.38)];});
+  this.pts=pts;const base=clamp(Math.min(w,h)*.09,40,92);this.psize=base;
+  $$('#planets .pl').forEach((b,i)=>{const s=i===8?base*1.4:base*(1-i*.025);b.style.left=pts[i][0]+'px';b.style.top=pts[i][1]+'px';b.style.width=b.style.height=s+'px';});
+  const P=i=>pts[clamp(i,0,8)];let svg='<defs><linearGradient id="pathg"><stop offset="0" stop-color="#00C8FF"/><stop offset=".5" stop-color="#8A35FF"/><stop offset="1" stop-color="#FF36C7"/></linearGradient></defs>';
+  this.segs=[];for(let i=0;i<8;i++){const p0=P(i-1),p1=P(i),p2=P(i+1),p3=P(i+2);const c1=[p1[0]+(p2[0]-p0[0])/6,p1[1]+(p2[1]-p0[1])/6],c2=[p2[0]-(p3[0]-p1[0])/6,p2[1]-(p3[1]-p1[1])/6];this.segs.push([p1,c1,c2,p2]);
+   svg+=`<path class="seg" data-s="${i}" d="M${p1} C${c1} ${c2} ${p2}"/>`;}
+  $('#paths').innerHTML=svg;this.renderGalaxy();this.placeShip(this.shipAt);},
+ renderGalaxy(){const s=this.save;$('#gScore').textContent=fmtN(this.total());$('#gWorlds').textContent=this.completed()+'/9';$('#gPilot').innerHTML='PILOT <b>'+esc(s.nick||'—')+'</b>';
+  $$('#planets .pl').forEach((b,i)=>{const y=PLANETS[i].year,done=!!s.done[y],un=i<=s.unlocked;b.classList.toggle('locked',!un);b.classList.toggle('unlocked',un&&!done);b.classList.toggle('done',done);b.classList.toggle('sel',this.sel===i);b.querySelector('.lock').style.display=un?'none':'grid';});
+  $$('#paths .seg').forEach(p=>{const i=+p.dataset.s,nx=PLANETS[i+1].year;p.setAttribute('class','seg'+(s.done[nx]?' done':i+1<=s.unlocked?' open':''));});
+  this.renderHome();},
+ bez(seg,t){const[a,b,c,d]=seg,u=1-t;return[u*u*u*a[0]+3*u*u*t*b[0]+3*u*t*t*c[0]+t*t*t*d[0],u*u*u*a[1]+3*u*u*t*b[1]+3*u*t*t*c[1]+t*t*t*d[1]];},
+ placeShip(i,pos,ang){const g=$('#gship');if(!this.pts)return;const o=(i===8?this.psize*1.5:this.psize)*.62;const p=pos||[this.pts[i][0]+o,this.pts[i][1]-o];g.style.left=(p[0]-23)+'px';g.style.top=(p[1]-11)+'px';g.style.transform=`rotate(${ang??-0.5}rad)`;},
+ travel(to,done){const from=this.shipAt;if(from===to||!this.segs){this.shipAt=to;this.placeShip(to);done&&done();return;}Snd.play('whoosh');
+  const dir=to>from?1:-1,path=[];for(let i=from;i!==to;i+=dir){const seg=this.segs[dir>0?i:i-1];for(let k=0;k<=24;k++){const t=dir>0?k/24:1-k/24;path.push(this.bez(seg,t));}}
+  const dur=Math.min(1600,380*Math.abs(to-from)),t0=performance.now();
+  const step=t=>{const k=Math.min(1,(t-t0)/dur),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2,idx=Math.min(path.length-2,Math.floor(e*(path.length-1)));const a=path[idx],b=path[idx+1];this.placeShip(0,a,Math.atan2(b[1]-a[1],b[0]-a[0]));
+   if(k<1)requestAnimationFrame(step);else{this.shipAt=to;this.placeShip(to);done&&done();}};requestAnimationFrame(step);},
+ clickPlanet(i){Snd.init();if(i>this.save.unlocked){Snd.play('deny');const b=$(`.pl[data-i="${i}"]`);b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake');this.toast('TIME PERIOD LOCKED','Complete the previous timeline to access this world.');return;}
+  Snd.play('click');this.sel=i;this.renderGalaxy();this.travel(i);this.openPanel(i);},
+ openPanel(i){this.sel=i;const p=PLANETS[i],s=this.save,d=s.done[p.year],car=CARS[s.cars[p.year]],cw=Math.round(8+i*1.6),ch=Math.round(6+i*1.1);
+  const pips='<span style="letter-spacing:2px">'+'■'.repeat(i+1)+'<span style="opacity:.25">'+'■'.repeat(8-i)+'</span></span>';
+  const P=$('#panel');P.style.setProperty('--pc',p.glow);
+  P.innerHTML=`<button class="iconbtn close" data-pa="close" aria-label="Close">✕</button><div class="py">${p.year}</div><div class="pn">${esc(p.name.toUpperCase())}</div><p>${esc(p.desc)}</p>${p.intel?`<div class="intel"><b>Field intel:</b> ${esc(p.intel)}</div>`:''}
+  <dl class="kv"><dt>Automotive era</dt><dd>${esc(p.era)}</dd><dt>Cars of this year</dt><dd>${p.cars.map(c=>esc(CARS[c].name)).join('<br>')}</dd><dt>Your machine</dt><dd style="color:var(--blue)">${car?esc(car.name):'Choose before launch'}</dd>
+  <dt>Difficulty</dt><dd style="color:${p.glow}">${pips} ${p.diff}</dd><dt>Maze</dt><dd>${cw*2+1} × ${ch*2+1} tiles</dd><dt>Status</dt><dd>${d?'<span style="color:var(--gold)">✓ Completed</span>':'<span class="muted">Not completed</span>'}</dd>
+  ${d?`<dt>Best score</dt><dd>${fmtN(d.best)}</dd><dt>Best clear</dt><dd>${fmtT(d.time)}</dd>`:''}<dt>Attempts</dt><dd>${s.attempts[p.year]||0}</dd>${s.ta[p.year]?`<dt>Time Attack best</dt><dd>${fmtT(s.ta[p.year])}</dd>`:''}</dl>
+  <div class="pbtns"><button class="btn primary" data-pa="start">▶ START MISSION</button><button class="btn" data-pa="car">${car?'CHANGE CAR':'CHOOSE CAR'}</button><button class="btn ghost" data-pa="ta">TIME ATTACK</button></div>`;
+  P.classList.add('open');this.renderGalaxy();
+  P.querySelectorAll('[data-pa]').forEach(b=>b.onclick=()=>{Snd.play('click');const a=b.dataset.pa;if(a==='close'){P.classList.remove('open');this.sel=null;this.renderGalaxy();}
+   if(a==='start')this.startMission(i);if(a==='car')this.garage(i,()=>{this.show('galaxy');this.openPanel(i);});if(a==='ta')this.withCar(i,()=>this.play({mode:'timeattack',planet:i,carId:this.save.cars[p.year],d:i,seed:p.year*1013+7,noBoxes:true}));});},
+ withCar(i,go){const y=PLANETS[i].year;if(this.save.cars[y])go();else this.garage(i,go);},
+ startMission(i){this.withCar(i,()=>this.play({mode:'campaign',planet:i,carId:this.save.cars[PLANETS[i].year],d:i,seed:(Math.random()*1e9)|0}));},
+ /* ----- garage ----- */
+ garage(i,onDone,onBack){const p=PLANETS[i],s=this.save;this.show('garage');$('#gTag').textContent=p.year+' · '+p.era.toUpperCase();$('#gTitle').textContent='CHOOSE YOUR '+p.year+' MACHINE';
+  $('#gSub').textContent=p.future?'Imagined future: these concept machines are fictional.':'Real cars from this era, with approximate published performance figures.';
+  let sel=s.cars[p.year]||null;const box=$('#cars');
+  box.innerHTML=p.cars.map(id=>{const c=CARS[id],A=ABIL[c.ab];const bar=(l,v,txt)=>`<div class="bar"><span class="muted">${l}</span><span class="t"><i style="width:${clamp(v,.05,1)*100}%"></i></span><span>${txt}</span></div>`;
+   return`<button class="carcard glass ${sel===id?'sel':''}" data-id="${id}"><canvas width="600" height="340"></canvas><div><h3>${esc(c.name)}</h3><div class="mk">${esc(c.maker)} · debut ${c.debut}${c.ev?' · electric':''}</div></div>
+   <div class="bars">${bar('Top speed',c.top/650,c.top+' km/h')}${bar('0–100 km/h',1-(c.acc-.8)/4.5,c.acc+' s')}${bar('Handling',c.hand/10,c.hand+'/10')}${bar('Plasma',c.cap/180,c.cap)}</div>
+   <div class="abil"><b>${esc(A.name.toUpperCase())}</b> · ${esc(A.desc)} <span class="muted">(${A.cd} s cooldown)</span></div></button>`;}).join('');
+  box.querySelectorAll('.carcard').forEach(b=>{this.drawShowroom(b.querySelector('canvas'),CARS[b.dataset.id]);b.onclick=()=>{Snd.play('click');sel=b.dataset.id;box.querySelectorAll('.carcard').forEach(x=>x.classList.toggle('sel',x===b));$('#gGo').disabled=false;};});
+  $('#gGo').disabled=!sel;$('#gGo').onclick=()=>{s.cars[p.year]=sel;this.persist();Snd.play('good');onDone();};
+  $('#gBack').onclick=()=>{Snd.play('click');if(onBack)onBack();else{this.show('galaxy');this.openPanel(i);}};},
+ drawShowroom(cv,car,scale=8){const x=cv.getContext('2d'),W=cv.width,H=cv.height;x.clearRect(0,0,W,H);
+  const g=x.createRadialGradient(W/2,H*.62,10,W/2,H*.62,W*.45);g.addColorStop(0,'rgba(0,200,255,.35)');g.addColorStop(1,'rgba(0,200,255,0)');x.fillStyle=g;x.beginPath();x.ellipse(W/2,H*.6,W*.42,H*.28,0,0,7);x.fill();
+  x.strokeStyle='rgba(0,200,255,.6)';x.lineWidth=2;x.beginPath();x.ellipse(W/2,H*.6,W*.36,H*.22,0,0,7);x.stroke();x.strokeStyle='rgba(138,53,255,.5)';x.beginPath();x.ellipse(W/2,H*.6,W*.28,H*.16,0,0,7);x.stroke();
+  x.save();x.translate(W/2,H*.52);x.rotate(-.32);x.scale(scale,scale);drawCar(x,car,{t:1});x.restore();
+  x.fillStyle='rgba(0,200,255,.05)';for(let y=0;y<H;y+=4)x.fillRect(0,y,W,1);},
+ /* ----- missions ----- */
+ play(cfg){Snd.init();this.cur=cfg;const G=this.game;G.resize();G.setup(cfg);G.running=false;G.paused=false;$('#notices').innerHTML='';
+  if(cfg.mode==='campaign'){const y=PLANETS[cfg.planet].year;this.save.attempts[y]=(this.save.attempts[y]||0)+1;this.persist();}
+  const tch=this.save.settings.touch;$('#game').classList.toggle('touch',tch==='on'||(tch==='auto'&&matchMedia('(pointer:coarse)').matches));
+  this.show('game');Snd.music('game');G.onEnd=(r,res)=>this.onEnd(r,res);this.hud();G.drawMini();
+  const p=PLANETS[cfg.planet]||PLANETS[0];
+  $('#bTag').textContent={campaign:'MISSION BRIEFING',timeattack:'TIME ATTACK',endless:'ENDLESS RUN',challenge:'CHALLENGE MISSION'}[cfg.mode];
+  $('#bTitle').textContent=cfg.mode==='endless'?'STAGE '+(cfg.stage+1):cfg.mode==='challenge'?cfg.ch.name.toUpperCase():p.year+' · '+p.name.toUpperCase();
+  $('#bText').textContent=cfg.mode==='challenge'?cfg.ch.desc:cfg.mode==='timeattack'?'Fixed maze, no boxes. The clock counts up: find the exit as fast as you can.':cfg.mode==='endless'?'Leftover seconds carry over. Each stage is bigger and meaner.':`Driving the ${CARS[cfg.carId].name}. Find the exit portal before the countdown ends. ${this.game.timeLeft} seconds on the clock.`;
+  this.modal('#brief');let n=cfg.mode==='endless'&&cfg.stage>0?1:3;$('#bCount').textContent=n;Snd.play('tick');
+  clearInterval(this._bi);this._bi=setInterval(()=>{n--;if(n>0){$('#bCount').textContent=n;Snd.play('tick');}else{clearInterval(this._bi);$('#bCount').textContent='GO';Snd.play('right');setTimeout(()=>{this.modal('#brief',false);Snd.engineStart(CARS[cfg.carId].ev);G.running=true;
+   this.publish('playing',cfg.mode==='campaign'?p.year:undefined,0);},350);}},700);},
+ hud(){const G=this.game,c=G.cfg;if(!c)return;const p=PLANETS[c.planet]||PLANETS[0];
+  $('#hYear').textContent=c.mode==='endless'?'STAGE '+(c.stage+1):c.mode==='challenge'?c.ch.name.toUpperCase():p.year;
+  $('#hCar').textContent=G.car.name+(c.mode==='timeattack'?' · time attack':'');$('#hScore').textContent=fmtN(c.mode==='endless'?c.total+G.st.score:G.st.score);
+  $('#hBoxes').textContent=G.st.boxes+'/'+G.st.boxesTotal;$('#hEnergy').textContent=Math.floor(G.energy);$('#hEbar').style.width=(G.capE?G.energy/G.capE*100:0)+'%';
+  $('#hAbName').textContent=ABIL[G.car.ab].name;$('#hAb').textContent=G.cool>0?G.cool.toFixed(1)+' s':'READY';$('#hAb').style.color=G.cool>0?'var(--dim)':'var(--good)';
+  const tm=$('#timer');tm.textContent=c.mode==='timeattack'?fmtT(G.clock):fmtT(G.timeLeft);tm.className='glass'+(c.mode!=='timeattack'&&G.timeLeft<10?' warn':'')+(G.eff.freeze?' frozen':G.eff.accel?' fast':'');
+  const list=Object.keys(G.eff).map(k=>({k,n:EFFECTS[k].name,g:EFFECTS[k].good,t:G.eff[k].t,m:G.eff[k].max})).concat(Object.keys(G.abT).map(k=>({k:'a'+k,n:{nitro:'NITRO',drift:'DRIFT KING',phase:'PHASE',auto:'AUTOPILOT',radar:'RADAR'}[k],g:1,t:G.abT[k],m:{nitro:2,drift:5,phase:1.2,auto:3,radar:5}[k]})));
+  const key=list.map(o=>o.k).join();if(key!==G.fxKey){G.fxKey=key;$('#effects').innerHTML=list.map(o=>`<span class="fx ${o.g?'g':'b'}" data-k="${o.k}">${o.n}${o.t===Infinity?' ∞':''}<i></i></span>`).join('');}
+  list.forEach(o=>{const el=$(`#effects [data-k="${o.k}"] i`);if(el)el.style.width=(o.t===Infinity?100:clamp(o.t/o.m,0,1)*100)+'%';});
+  $('#game').classList.toggle('glitch',!!G.eff.glitch&&this.save.settings.glitch);
+  if(G.running&&Date.now()-(this._lastPub||0)>10000&&G.st.score!==this._lastLive)this.publish('playing',c.mode==='campaign'?p.year:undefined,c.mode==='endless'?c.total+G.st.score:G.st.score);},
+ pause(on){const G=this.game;if(this.screen!=='game'||!G.running&&on)return;G.paused=on;this.modal('#pause',on);if(on)Snd.engine(0,0);},
+ quit(){const G=this.game;G.running=false;G.paused=false;Snd.engineStop();$$('.ovl').forEach(o=>o.classList.remove('on'));this.publish('idle');this.show(this.cur&&this.cur.mode==='campaign'?'galaxy':'modes');if(this.cur&&this.cur.mode==='campaign')setTimeout(()=>this.openPanel(this.cur.planet),300);},
+ retry(){$$('.ovl').forEach(o=>o.classList.remove('on'));const c={...this.cur,seed:this.cur.mode==='timeattack'?this.cur.seed:(Math.random()*1e9)|0};if(c.mode==='endless'){c.stage=0;c.total=0;c.carry=0;c.d=0;}this.play(c);},
+ onEnd(reason,r){const c=this.cur,s=this.save;s.stats.play+=r.clock;
+  if(reason==='timeout'){Snd.play('fail');s.stats.boxes+=r.boxes;s.stats.collisions+=r.coll;
+   if(c.mode==='endless'){const tot=c.total+r.score;if(tot>s.endless.score){s.endless.score=Math.round(tot);s.endless.stage=c.stage+1;}}
+   this.persist();this.publish('idle');
+   $('#oTitle').textContent=c.mode==='endless'?'RUN OVER':'GAME OVER';$('#oSub').textContent=c.mode==='endless'?`You survived ${c.stage} stage${c.stage===1?'':'s'}.`:'The timeline collapsed before you found the exit.';
+   $('#oRows').innerHTML=[['Final score',fmtN(c.mode==='endless'?c.total+r.score:r.score)],['Mystery boxes collected',r.boxes+' / '+r.boxesTotal],['Walls destroyed',r.walls],['Time driven',fmtT(r.clock)]].map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('');
+   this.modal('#over');return;}
+  // exit reached
+  Snd.play('win');
+  if(c.mode==='campaign'){s.stats.boxes+=r.boxes;s.stats.passages+=r.walls;s.stats.shortcuts+=r.shortcuts;s.stats.collisions+=r.coll;s.stats.effects+=r.effects;this.persist();this.quiz(r);return;}
+  if(c.mode==='timeattack'){const y=PLANETS[c.planet].year,prev=s.ta[y],rec=!prev||r.clock<prev;if(rec)s.ta[y]=Math.round(r.clock*10)/10;s.stats.passages+=r.walls;this.persist();
+   this.results('TIME ATTACK · '+y,rec?'NEW RECORD':'',[['Clear time',fmtT(r.clock)],['Personal best',fmtT(s.ta[y])],['Walls destroyed',r.walls],['Collisions',r.coll]],null,[['↻ TRY AGAIN',()=>this.retry(),'primary'],['MODES',()=>this.quit()]]);return;}
+  if(c.mode==='endless'){const gain=500+Math.round(r.timeLeft*10)+r.score;const n={...c,stage:c.stage+1,d:Math.min(12,c.stage+1),total:c.total+gain,carry:Math.min(60,Math.round(r.timeLeft)),seed:(Math.random()*1e9)|0,planet:(c.stage+1)%9};
+   s.stats.boxes+=r.boxes;s.stats.passages+=r.walls;if(n.total>s.endless.score){s.endless.score=n.total;s.endless.stage=n.stage;}this.persist();this.game.note('STAGE CLEAR','+'+fmtN(gain),'n');setTimeout(()=>this.play(n),900);return;}
+  if(c.mode==='challenge'){const ch=c.ch,frac=r.timeLeft/r.timeMax,medal=frac>.5?'GOLD':frac>.3?'SILVER':'BRONZE',score=Math.round((1000+r.timeLeft*20+r.score)*1.5),prev=s.ch[ch.id]||{};
+   const rank=m=>({GOLD:3,SILVER:2,BRONZE:1}[m]||0);s.ch[ch.id]={best:Math.max(prev.best||0,score),medal:rank(medal)>rank(prev.medal)?medal:prev.medal};s.stats.boxes+=r.boxes;s.stats.passages+=r.walls;this.persist();this.publish('idle');
+   this.results('CHALLENGE COMPLETE',medal+' MEDAL',[['Clear bonus',1000],['Time bonus',Math.round(r.timeLeft*20)],['Boxes and walls',r.score],['Challenge multiplier','×1.5'],['Total',fmtN(score),1]],null,[['↻ RETRY',()=>this.retry(),'primary'],['MODES',()=>this.quit()]]);}},
+ /* ----- quiz ----- */
+ quiz(r){const p=PLANETS[this.cur.planet],q=p.quiz;$('#qTag').textContent=p.year+' · '+p.era.toUpperCase();$('#qQ').textContent=q.q;$('#qFb').textContent='';$('#qNext').disabled=true;
+  const box=$('#qOpts');box.innerHTML=q.o.map((o,i)=>`<button class="qopt" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(o)}</span></button>`).join('');this.quizOpen=true;
+  const answer=i=>{if(!this.quizOpen)return;this.quizOpen=false;const ok=i===q.a;box.querySelectorAll('.qopt').forEach((b,k)=>{b.disabled=true;if(k===q.a)b.classList.add('right');else if(k===i)b.classList.add('wrong');});
+   Snd.play(ok?'right':'wrong');$('#qFb').innerHTML=(ok?'<b class="pos">Correct! +1000.</b> ':'<b class="neg">Not quite: −400 and half your time bonus.</b> ')+esc(q.fact);$('#qNext').disabled=false;$('#qNext').focus();$('#qNext').onclick=()=>{this.modal('#quiz',false);this.finishCampaign(r,ok);};};
+  this._quizKey=answer;box.querySelectorAll('.qopt').forEach(b=>b.onclick=()=>answer(+b.dataset.i));this.modal('#quiz');},
+ finishCampaign(r,ok){const s=this.save,p=PLANETS[this.cur.planet],att=s.attempts[p.year]||1;let tb=Math.round(r.timeLeft*15);if(!ok)tb=Math.round(tb/2);
+  const rows=[['Maze cleared',1000],[`Time bonus (${r.timeLeft.toFixed(1)} s left${ok?'':', halved'})`,tb],['Boxes, walls, shortcuts, combos',r.score],[`Hazards survived (${r.neg})`,r.neg*50],['Quiz',ok?1000:-400],[`Collisions (${r.coll})`,-r.coll*15],[`Retries (${att-1})`,-(att-1)*150]];
+  const sub=rows.reduce((a,b)=>a+b[1],0),mult=1+p.i*.15,total=Math.max(0,Math.round(sub*mult));
+  const prev=s.done[p.year],first=!prev;s.done[p.year]={best:Math.max(prev?.best||0,total),time:Math.min(prev?.time||1e9,Math.round(r.clock*10)/10),boxes:Math.max(prev?.boxes||0,r.boxes),quiz:(prev?.quiz)||ok};
+  s.stats.quizTotal++;if(ok)s.stats.quizRight++;let unlocked=false;if(s.unlocked===p.i&&p.i<8){s.unlocked=p.i+1;unlocked=true;}if(p.i===8)s.victory=true;this.persist();this.publish('idle');
+  if(unlocked)setTimeout(()=>Snd.play('unlock'),500);
+  const disp=rows.map(([a,b])=>[a,b===0?'0':(b>0?'+':'')+fmtN(b),0,b<0?'neg':b>0?'pos':'']).concat([['Era multiplier','× '+mult.toFixed(2)],['Mission score',fmtN(total),1]]);
+  const btns=p.i<8?[[`CHOOSE YOUR ${PLANETS[p.i+1].year} MACHINE →`,()=>{this.modal('#results',false);const n=p.i+1;this.garage(n,()=>{this.show('galaxy');this.travel(n,()=>this.openPanel(n));},()=>{this.show('galaxy');this.openPanel(n);});},'primary'],['↻ REPLAY '+p.year,()=>this.retry()],['GALAXY',()=>{this.modal('#results',false);this.quit();}]]
+   :[['ENTER THE FINAL CINEMATIC',()=>{this.modal('#results',false);this.victory();},'gold'],['GALAXY',()=>{this.modal('#results',false);this.quit();}]];
+  this.results('TIMELINE STABILISED',unlocked?`PLANET ${PLANETS[p.i+1].year} UNLOCKED`:p.i===8?'YOU HAVE REACHED 2046':(total>=(prev?.best||0)&&!first?'NEW BEST SCORE':''),disp,null,btns);},
+ results(title,sub,rows,_,btns){$('#rTitle').textContent=title;$('#rUnlock').textContent=sub||'';
+  $('#rRows').innerHTML=rows.map(([a,b,tot,cl])=>`<div class="${tot?'tot':''}"><span>${esc(a)}</span><b class="${cl||''}">${esc(b)}</b></div>`).join('');
+  const bb=$('#rBtns');bb.innerHTML='';btns.forEach(([l,f,c])=>{const b=document.createElement('button');b.className='btn '+(c||'');b.textContent=l;b.onclick=()=>{Snd.play('click');f();};bb.appendChild(b);});this.modal('#results');},
+ /* ----- victory ----- */
+ victory(){this.show('victory');Snd.play('unlock');this.warp(2600);$$('#victory .stage').forEach(e=>e.classList.remove('in'));
+  const tl=$('#vTl');tl.innerHTML=PLANETS.map(p=>`<div class="t"><div class="p" style="--glow:${p.glow}"><div class="sphere" data-tex="${p.i}"><div class="tex"></div></div></div>${p.year}</div>`).join('');applyTextures(tl);
+  const car=CARS[this.save.cars[2046]]||CARS.chronos;$('#vCarName').textContent=car.name;this.drawShowroom($('#vCar'),car,11);$('#vNick').textContent=this.save.nick;
+  setTimeout(()=>$('#v1').classList.add('in'),400);tl.querySelectorAll('.t').forEach((e,i)=>setTimeout(()=>{e.classList.add('in');Snd.play('tick');},1200+i*300));
+  setTimeout(()=>$('#v2').classList.add('in'),4000);setTimeout(()=>{$('#v3').classList.add('in');Snd.play('win');const tgt=this.total(),t0=performance.now();const st=t=>{const k=Math.min(1,(t-t0)/1800);$('#vScore').textContent=fmtN(tgt*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(st);};requestAnimationFrame(st);this.confetti=160;},5000);},
+ /* ----- modes ----- */
+ renderModes(){const s=this.save,avail=Object.values(CARS).filter(c=>PLANETS.find(p=>p.year===c.year).i<=s.unlocked);if(!avail.find(c=>c.id===s.modeCar))s.modeCar=avail[0].id;
+  $('#mCars').innerHTML=avail.map(c=>`<button data-c="${c.id}" class="${c.id===s.modeCar?'sel':''}">${c.year} · ${esc(c.name)}</button>`).join('');
+  $$('#mCars button').forEach(b=>b.onclick=()=>{s.modeCar=b.dataset.c;this.persist();this.renderModes();Snd.play('click');});
+  $('#mTA').innerHTML=PLANETS.filter(p=>p.i<=s.unlocked).map(p=>`<button data-p="${p.i}">${p.year}${s.ta[p.year]?' · '+fmtT(s.ta[p.year]):''}</button>`).join('');
+  $$('#mTA button').forEach(b=>b.onclick=()=>{const p=PLANETS[+b.dataset.p];this.play({mode:'timeattack',planet:p.i,carId:s.modeCar,d:p.i,seed:p.year*1013+7,noBoxes:true});});
+  $('#mEnd').textContent=s.endless.score?`Best: ${fmtN(s.endless.score)} points, stage ${s.endless.stage}`:'No endless run yet.';
+  $('#mEndless').onclick=()=>this.play({mode:'endless',stage:0,total:0,carry:0,d:0,planet:0,carId:s.modeCar,seed:(Math.random()*1e9)|0});
+  $('#mChal').innerHTML=CHALLENGES.map(ch=>{const r=s.ch[ch.id];return`<div class="row"><div><b class="orb" style="font-size:14px">${esc(ch.name.toUpperCase())}</b><div class="muted" style="font-size:14px">${esc(ch.desc)}</div></div><span class="medal" style="color:${r?.medal==='GOLD'?'var(--gold)':r?.medal==='SILVER'?'#d8e2f2':r?'#e09a5b':'var(--dim)'}">${r?r.medal+' · '+fmtN(r.best):'NOT CLEARED'}</span><button class="btn small" data-ch="${ch.id}">START</button></div>`;}).join('');
+  $$('#mChal [data-ch]').forEach(b=>b.onclick=()=>{const ch=CHALLENGES.find(c=>c.id===b.dataset.ch);this.play({mode:'challenge',ch,mods:ch.mods,timeMul:ch.timeMul,d:ch.d,planet:ch.d,carId:s.modeCar,seed:(Math.random()*1e9)|0});});},
+ /* ----- leaderboard & visitor ----- */
+ board(){const me=this.myId();let list=this.pilots.filter(p=>p.nick);if(this.save.nick&&!list.find(p=>p.id===me))list.push(cleanPilot({id:me,...this.pilotDoc()}));
+  if($('#lbAi').checked)list=list.concat(AI_RIVALS.map(cleanPilot));return list.sort((a,b)=>b.score-a.score);},
+ renderBoards(){const me=this.myId(),list=this.board();
+  $('#lbSrc').textContent=this.cloud?(this.boardOk?'Shared board: every signed-in pilot who plays this page.':'Connecting to the shared board…'):'This device only: progress and scores are saved in this browser.';
+  $('#lbBody').innerHTML=list.length?list.map((p,i)=>`<tr class="${p.id===me?'me':''}"><td class="rk ${i<3?'r'+(i+1):''}">${i+1}</td><td>${esc(p.nick)}${p.ai?'<span class="ai">AI</span>':''}${p.id===me?' <span class="muted">(you)</span>':''}</td><td class="n">${fmtN(p.score)}</td><td class="n">${p.completed}/9</td><td class="n">${p.bestTime?fmtT(p.bestTime):'—'}</td><td class="n">${p.passages}</td><td class="n">${p.boxes}</td><td class="n">${p.qt?Math.round(p.qr/p.qt*100)+'%':'—'}</td></tr>`).join(''):'<tr><td colspan="8" class="muted" style="padding:24px;text-align:center">No pilots yet. Start your journey to claim the first spot.</td></tr>';
+  this.renderVisitor(list);},
+ renderVisitor(list=this.board()){const humans=list.filter(p=>!p.ai),me=this.myId();if(!this.watch||!humans.find(p=>p.id===this.watch))this.watch=(humans.find(p=>p.id===me)||humans[0]||{}).id;
+  $('#vSrc').textContent=this.cloud?'Watching live: pilots update as they play.':'Watching pilots on this device. Open the game in another tab and the card updates live.';
+  $('#vList').innerHTML=humans.length?humans.map(p=>`<button class="vitem ${p.id===this.watch?'sel':''}" data-id="${esc(p.id)}"><span>${esc(p.nick)}${p.id===me?' <span class="muted">(you)</span>':''}</span><span class="muted">${fmtN(p.score)}</span></button>`).join(''):'<p class="muted" style="padding:10px">No pilots to watch yet.</p>';
+  $$('#vList .vitem').forEach(b=>b.onclick=()=>{this.watch=b.dataset.id;this.renderVisitor();});
+  const p=humans.find(x=>x.id===this.watch);const V=$('#vCard');if(!p){V.innerHTML='<p class="muted">Pick a pilot to follow their journey.</p>';return;}
+  const rank=list.indexOf(p)+1,live=p.status==='playing'&&Date.now()-p.updatedAt<90000,pl=PLANETS.find(x=>x.year===p.year)||PLANETS[0],ago=Math.max(0,Math.round((Date.now()-p.updatedAt)/60000));
+  V.innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><div class="muted" style="font-size:13px">PILOT</div><h2 style="font-size:28px">${esc(p.nick)}</h2></div><div style="text-align:right">${live?'<span class="live">LIVE · IN MISSION</span>':`<span class="muted" style="font-size:13px">${p.updatedAt?'Last seen '+(ago<1?'just now':ago+' min ago'):''}</span>`}<div class="muted" style="font-size:13px;margin-top:4px">Leaderboard #${rank}</div></div></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin-top:18px"><div><div class="muted" style="font-size:13px">Current planet</div><div class="orb" style="font-size:18px;color:${pl.glow}">${pl.year} · ${esc(pl.name)}</div></div>
+  <div><div class="muted" style="font-size:13px">${live?'Mission score':'Total score'}</div><div class="big" style="font-size:30px">${fmtN(live?p.live:p.score)}</div></div><div><div class="muted" style="font-size:13px">Total score</div><div class="orb" style="font-size:18px">${fmtN(p.score)}</div></div></div>
+  <div class="muted" style="font-size:13px;margin-top:18px">Progression · ${p.completed} of 9 worlds</div><div class="prog"><i style="width:${p.completed/9*100}%"></i></div>
+  <div class="chips">${PLANETS.map(x=>`<span class="chip ${p.done.includes(x.year)?'d':x.year===p.year?'c':''}">${x.year}</span>`).join('')}</div>
+  <div class="kv" style="margin-top:18px"><dt>Best clear time</dt><dd>${p.bestTime?fmtT(p.bestTime):'—'}</dd><dt>Passages discovered</dt><dd>${p.passages}</dd><dt>Boxes collected</dt><dd>${p.boxes}</dd><dt>Quiz accuracy</dt><dd>${p.qt?Math.round(p.qr/p.qt*100)+'%':'—'}</dd></div>`;},
+ /* ----- settings ----- */
+ openSettings(){const s=this.save.settings;$('#sMaster').value=s.master;$('#sMusic').value=s.music;$('#sSfx').value=s.sfx;$('#sMute').textContent=s.muted?'OFF':'ON';$('#sGlitch').textContent=s.glitch?'ON':'OFF';$('#sTouch').value=s.touch;$('#sNick').value=this.save.nick;this.modal('#mSet');},
+ mute(){const s=this.save.settings;s.muted=!s.muted;Snd.init();Snd.apply();this.persist();this.renderHome();$('#sMute').textContent=s.muted?'OFF':'ON';}
+};
+
+/* ================= BOOT, INPUT, LOOP ================= */
+window.TD={App,Game,PLANETS,CARS,genMaze};
+PLANETS.forEach((p,i)=>{TEX[i]=planetTex(p,p.year*31+7);});TEX.hi8=planetTex(PLANETS[8],PLANETS[8].year*31+7,1024,512);
+applyTextures();App.buildGalaxy();BG.resize();App.renderHome();
+$('#howFx').innerHTML=Object.values(EFFECTS).map(e=>`<div><b style="color:${e.good?'var(--good)':'var(--mag)'}">${e.good?'+':'−'} ${e.name}</b>${esc(e.desc)}</div>`).join('');
+
+// global clicks on data-act buttons
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(b){Snd.init();Snd.play('click');const a=b.dataset.act;
+  switch(a){case'start':App.start();break;case'continue':App.cont();break;case'howto':App.modal('#mHow');break;case'leaderboard':$$('.modal').forEach(m=>m.classList.remove('on'));App.show('leaderboard');break;
+   case'modes':App.show('modes');break;case'visitor':App.show('visitor');break;case'settings':App.openSettings();break;case'mute':App.mute();break;case'home':App.show('home');break;
+   case'galaxy':if(!App.save.nick){App.start();break;}App.show('galaxy');setTimeout(()=>App.openPanel(Math.min(App.save.unlocked,8)),250);break;
+   case'back':App.show(App.backTo==='galaxy'&&App.save.nick?'galaxy':'home');break;}}
+ const c=ev.target.closest('[data-close]');if(c){c.closest('.modal').classList.remove('on');Snd.play('click');}
+ if(ev.target.classList.contains('modal'))ev.target.classList.remove('on');});
+document.addEventListener('pointerdown',()=>{Snd.init();},{once:false,passive:true});
+
+$('#nickForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#nickIn').value.trim().slice(0,16);if(!v)return;App.save.nick=v;App.persist();App.publish('idle');App.modal('#mNick',false);App.launch();});
+$('#sMaster').oninput=e=>{App.save.settings.master=+e.target.value;Snd.apply();App.persist();};
+$('#sMusic').oninput=e=>{App.save.settings.music=+e.target.value;Snd.apply();App.persist();};
+$('#sSfx').oninput=e=>{App.save.settings.sfx=+e.target.value;Snd.apply();App.persist();Snd.play('collect');};
+$('#sMute').onclick=()=>App.mute();
+$('#sGlitch').onclick=()=>{const s=App.save.settings;s.glitch=!s.glitch;$('#sGlitch').textContent=s.glitch?'ON':'OFF';App.persist();};
+$('#sTouch').onchange=e=>{App.save.settings.touch=e.target.value;App.persist();const t=e.target.value;$('#game').classList.toggle('touch',t==='on'||(t==='auto'&&matchMedia('(pointer:coarse)').matches));};
+$('#sNick').onchange=e=>{const v=e.target.value.trim().slice(0,16);if(v){App.save.nick=v;App.persist();App.publish('idle');App.renderHome();App.renderGalaxy();}};
+$('#sReset').onclick=()=>{App.modal('#mSet',false);App.confirm('RESET CAMPAIGN?','All planets lock again except 2006 and your campaign score resets. Time Attack, Endless and Challenge records stay.',()=>{App.resetCampaign();App.renderGalaxy();App.toast('CAMPAIGN RESET','Planet 2006 awaits.');});};
+$('#pauseBtn').onclick=()=>App.pause(true);$('#pResume').onclick=()=>App.pause(false);$('#pRestart').onclick=()=>{App.modal('#pause',false);App.game.running=false;Snd.engineStop();App.retry();};$('#pQuit').onclick=()=>App.quit();
+$('#oRetry').onclick=()=>App.retry();$('#oGalaxy').onclick=()=>App.quit();
+$('#lbAi').onchange=()=>App.renderBoards();
+
+const KEYMAP={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
+addEventListener('keydown',e=>{Snd.init();if(e.target.tagName==='INPUT')return;
+ if($('#quiz').classList.contains('on')&&App.quizOpen&&/^Digit[1-4]$/.test(e.code)){App._quizKey(+e.code.slice(5)-1);return;}
+ if(App.screen!=='game')return;const G=App.game;
+ if(e.code==='KeyP'||e.code==='Escape'){if(G.paused)App.pause(false);else App.pause(true);e.preventDefault();return;}
+ const k=KEYMAP[e.code];if(k){G.in[k]=true;e.preventDefault();}
+ if(!G.running||G.paused)return;
+ if(e.code==='Space'){if(!e.repeat)G.in.fireP=true;e.preventDefault();}
+ if((e.code==='ShiftLeft'||e.code==='ShiftRight'||e.code==='KeyQ')&&!e.repeat)G.in.abP=true;
+ if(e.code==='KeyE'&&!e.repeat)G.in.intP=true;});
+addEventListener('keyup',e=>{const k=KEYMAP[e.code];if(k)App.game.in[k]=false;});
+addEventListener('blur',()=>{App.game.in={};if(App.screen==='game'&&App.game.running&&!App.game.paused)App.pause(true);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&App.screen==='game'&&App.game.running&&!App.game.paused)App.pause(true);});
+$$('#touch .tbtn').forEach(b=>{const k=b.dataset.k,G=App.game;const down=e=>{e.preventDefault();Snd.init();b.classList.add('on');try{b.setPointerCapture(e.pointerId);}catch(x){}
+  if(k==='fire')G.in.fireP=true;else if(k==='ability')G.in.abP=true;else if(k==='interact')G.in.intP=true;else G.in[k]=true;};
+ const up=e=>{b.classList.remove('on');if(['up','down','left','right'].includes(k))G.in[k]=false;};
+ b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('lostpointercapture',up);b.addEventListener('contextmenu',e=>e.preventDefault());});
+addEventListener('resize',()=>{BG.resize();App.game.resize();if(App.screen==='galaxy')App.layout();});
+App.game.resize();
+
+// confetti for the finale (drawn on the background canvas)
+let conf=[];
+function drawConfetti(dt){if(App.confetti){for(let k=0;k<App.confetti;k++)conf.push({x:Math.random()*BG.w,y:-20-Math.random()*BG.h*.5,vy:60+Math.random()*120,vx:(Math.random()-.5)*60,r:Math.random()*6,c:['#FFC94A','#00C8FF','#FF36C7','#F4F7FF'][k%4]});App.confetti=0;}
+ if(!conf.length||App.screen!=='victory')return;const x=BG.x;for(const p of conf){p.y+=p.vy*dt;p.x+=p.vx*dt;p.r+=dt*4;x.fillStyle=p.c;x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillRect(-4,-2,8,4);x.restore();}conf=conf.filter(p=>p.y<BG.h+20);}
+
+let last=performance.now(),vT=0;
+function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;BG.frame(t,dt);drawConfetti(dt);
+ const G=App.game;if(App.screen==='game'&&G.mc){if(G.running&&!G.paused)G.update(dt);G.render();G.hudT-=dt;if(G.hudT<=0){G.hudT=.1;App.hud();}G.miniT-=dt;if(G.miniT<=0){G.miniT=.15;G.drawMini();}}
+ if(App.screen==='visitor'){vT+=dt;if(vT>5){vT=0;App.renderVisitor();}}
+ const fv=$('#fluxv');if(fv&&Math.random()<.02)fv.textContent=(97+Math.random()*2.9).toFixed(1)+'%';
+ requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+
+// backends: local first, then the shared board if this page can reach it
+LocalBackend.subscribe(list=>{if(!App.cloud){App.pilots=list.map(cleanPilot);App.renderBoards();}});
+CloudBackend.init().then(async ok=>{if(!ok)return;App.cloud=true;App.renderBoards();
+ const remote=await CloudBackend.loadSave();if(remote&&(remote.updatedAt||0)>(App.save.updatedAt||0)){const d=DEF();App.save={...d,...remote,stats:{...d.stats,...remote.stats},settings:{...App.save.settings},endless:{...d.endless,...remote.endless}};LS.set('td_save',App.save);App.renderHome();App.renderGalaxy();}
+ else if(App.save.nick)CloudBackend.writeSave(App.save);
+ const timer=setTimeout(()=>{if(!App.boardOk){$('#lbSrc').textContent='The shared board can\'t be reached yet: showing what is available.';}},10000);
+ CloudBackend.subscribe((list,meta)=>{if(meta&&!meta.fromCache){App.boardOk=true;clearTimeout(timer);}App.pilots=list.map(cleanPilot);App.renderBoards();},()=>{clearTimeout(timer);App.boardOk=false;$('#lbSrc').textContent='The shared board is unavailable right now.';});
+ if(App.save.nick)App.publish('idle');});
+}
+</script>
+</body>
+</html>
